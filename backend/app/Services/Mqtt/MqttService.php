@@ -12,10 +12,17 @@ class MqttService
 {
     protected function connect(string $clientSuffix): MqttClient
     {
+        $clientId = sprintf(
+            '%s_%s_%s',
+            config('mqtt.client_id'),
+            $clientSuffix,
+            bin2hex(random_bytes(4))
+        );
+
         $mqtt = new MqttClient(
             config('mqtt.host'),
             config('mqtt.port'),
-            config('mqtt.client_id').'_'.$clientSuffix,
+            $clientId,
             MqttClient::MQTT_3_1_1
         );
 
