@@ -32,7 +32,10 @@ class OrderListController extends Controller
         abort_if($schoolId === null, 403, 'A school assignment is required.');
 
         if ($studentId !== null) {
-            Student::withTrashed()->where('school_id', $schoolId)->findOrFail($studentId);
+            Student::withTrashed()->where(function ($query) use ($schoolId): void {
+                $query->where('school_id', $schoolId)
+                    ->orWhereHas('orders', fn ($orders) => $orders->where('school_id', $schoolId));
+            })->findOrFail($studentId);
         }
 
         $filters = $request->validate([
@@ -51,7 +54,7 @@ class OrderListController extends Controller
 
         $query = Order::query()
             ->with(['student', 'classroom', 'dish'])
-            ->whereHas('student', fn ($query) => $query->where('school_id', $schoolId));
+            ->where('school_id', $schoolId);
 
         if ($studentId !== null) {
             $query->where('student_id', $studentId);

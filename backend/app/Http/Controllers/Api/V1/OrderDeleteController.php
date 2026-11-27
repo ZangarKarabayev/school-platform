@@ -20,7 +20,7 @@ class OrderDeleteController extends Controller
         abort_if($schoolId === null, 403, 'A school assignment is required.');
 
         DB::transaction(function () use ($order, $schoolId): void {
-            $record = Order::withTrashed()->whereHas('student', fn ($query) => $query->where('school_id', $schoolId))
+            $record = Order::withTrashed()->where('school_id', $schoolId)
                 ->lockForUpdate()->findOrFail($order);
             if (! $record->trashed()) {
                 $record->delete();

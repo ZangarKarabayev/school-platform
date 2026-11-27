@@ -30,13 +30,13 @@ class SocialWalletService
         }
 
         $vouchers = collect($this->fetchAllActiveVouchers($schoolBin, $filters))->keyBy('iin');
-        $uniqueIins = $vouchers->keys()->map(fn(mixed $iin): string => (string) $iin);
+        $uniqueIins = $vouchers->keys()->map(fn (mixed $iin): string => (string) $iin);
 
         $students = $school->students()
             ->with('latestMealBenefit')
             ->whereIn('iin', $uniqueIins->all())
             ->get()
-            ->keyBy(fn($student) => (string) $student->iin);
+            ->keyBy(fn ($student) => (string) $student->iin);
 
         $created = 0;
         $updated = 0;
@@ -45,7 +45,7 @@ class SocialWalletService
         foreach ($uniqueIins as $iin) {
             $student = $students->get($iin);
 
-            if (!$student) {
+            if (! $student) {
                 continue;
             }
 
@@ -88,14 +88,13 @@ class SocialWalletService
 
     public function sendMealTransaction(Order $order): bool
     {
-        $order->loadMissing('student.school');
+        $order->loadMissing('student');
 
         $student = $order->student;
-        $school = $student?->school;
         $iin = trim((string) $student?->iin);
-        $schoolBin = trim((string) $school?->bin);
+        $schoolBin = trim((string) $order->school_bin);
 
-        if ($student === null || $school === null || $iin === '' || $schoolBin === '') {
+        if ($student === null || $iin === '' || $schoolBin === '') {
             $this->markOrderTransaction($order, false, 'Missing student IIN or school BIN for social wallet transaction.');
 
             return false;
@@ -131,7 +130,7 @@ class SocialWalletService
                 'status' => $response->status(),
                 'payload' => $payload,
             ]);
-        } catch (ConnectionException | RequestException | RuntimeException $exception) {
+        } catch (ConnectionException|RequestException|RuntimeException $exception) {
             $this->markOrderTransaction($order, false, $exception->getMessage());
 
             Log::error('Social wallet transaction request failed', [
@@ -162,31 +161,31 @@ class SocialWalletService
                 'gradeTo' => $filters['gradeTo'] ?? null,
                 'fromPeriod' => $filters['fromPeriod'] ?? null,
                 'toPeriod' => $filters['toPeriod'] ?? null,
-            ], fn(mixed $value): bool => $value !== null && $value !== '');
+            ], fn (mixed $value): bool => $value !== null && $value !== '');
 
             $response = $this->client()
                 ->get('/api/v1/sdu/meal/voucher/list/active', $query);
 
-            if (!$response->successful()) {
+            if (! $response->successful()) {
                 throw new RuntimeException($this->extractVoucherError($response->status(), $response->json()));
             }
 
             $payload = $response->json();
             $content = collect($payload['content'] ?? [])
-                ->map(fn(mixed $voucher): array => is_array($voucher) ? $voucher : ['iin' => $voucher])
-                ->filter(fn(array $voucher): bool => is_string($voucher['iin'] ?? null) || is_numeric($voucher['iin'] ?? null))
-                ->map(fn(array $voucher): array => [
+                ->map(fn (mixed $voucher): array => is_array($voucher) ? $voucher : ['iin' => $voucher])
+                ->filter(fn (array $voucher): bool => is_string($voucher['iin'] ?? null) || is_numeric($voucher['iin'] ?? null))
+                ->map(fn (array $voucher): array => [
                     'iin' => trim((string) $voucher['iin']),
                     'voucherCreatedAt' => $voucher['voucherCreatedAt'] ?? null,
                 ])
-                ->filter(fn(array $voucher): bool => $voucher['iin'] !== '')
+                ->filter(fn (array $voucher): bool => $voucher['iin'] !== '')
                 ->all();
 
             $allVouchers = [...$allVouchers, ...$content];
 
             $last = (bool) ($payload['last'] ?? true);
             $page++;
-        } while (!$last);
+        } while (! $last);
 
         return $allVouchers;
     }
@@ -214,7 +213,7 @@ class SocialWalletService
         $date = $order->order_date?->toDateString() ?? now()->toDateString();
         $time = trim((string) $order->order_time) !== '' ? (string) $order->order_time : '00:00:00';
 
-        return Carbon::parse($date . ' ' . $time, config('app.timezone'))
+        return Carbon::parse($date.' '.$time, config('app.timezone'))
             ->utc()
             ->format('Y-m-d H:i:s');
     }

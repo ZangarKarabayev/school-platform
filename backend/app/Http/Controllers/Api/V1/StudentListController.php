@@ -31,7 +31,7 @@ class StudentListController extends Controller
         $orderDate = $validated['order_date'] ?? now(config('app.timezone'))->toDateString();
         $students = Student::query()
             ->when($request->boolean('archived'), fn ($query) => $query->onlyTrashed())
-            ->with(['classroom', 'school', 'orders' => fn ($query) => $query->whereDate('order_date', $orderDate)->select('id', 'student_id', 'status')])
+            ->with(['classroom', 'school', 'orders' => fn ($query) => $query->where('school_id', $schoolId)->whereDate('order_date', $orderDate)->select('id', 'student_id', 'status')])
             ->where('school_id', $schoolId)
             ->when(isset($validated['classroom_id']), fn ($query) => $query->where('classroom_id', $validated['classroom_id']))
             ->when(filled($validated['search'] ?? null), function ($query) use ($validated): void {

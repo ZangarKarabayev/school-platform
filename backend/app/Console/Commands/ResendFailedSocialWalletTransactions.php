@@ -45,7 +45,7 @@ class ResendFailedSocialWalletTransactions extends Command
             ->when($fromDate, fn ($query, $date) => $query->whereDate('order_date', '>=', $date))
             ->when($this->option('order_id'), fn ($query, $orderId) => $query->whereKey((int) $orderId))
             ->when($this->option('school_id'), function ($query, $schoolId): void {
-                $query->whereHas('student', fn ($studentQuery) => $studentQuery->where('school_id', (int) $schoolId));
+                $query->where('school_id', (int) $schoolId);
             })
             ->orderBy('id');
 

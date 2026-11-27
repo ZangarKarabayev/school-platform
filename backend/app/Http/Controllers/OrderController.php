@@ -49,7 +49,7 @@ class OrderController extends Controller
         $orders = Order::query()
             ->with(['student.classroom', 'classroom', 'dish', 'creatorUser', 'creatorTerminal'])
             ->when($restrictBySchool && $userSchoolId !== null, function ($query) use ($userSchoolId): void {
-                $query->whereHas('student', fn ($studentQuery) => $studentQuery->where('school_id', $userSchoolId));
+                $query->where('school_id', $userSchoolId);
             })
             ->when($filters['search'] !== '', function ($query) use ($filters): void {
                 $search = $filters['search'];
@@ -198,7 +198,7 @@ class OrderController extends Controller
         if (
             $restrictBySchool
             && $userSchoolId !== null
-            && (int) $order->student?->school_id !== (int) $userSchoolId
+            && (int) $order->school_id !== (int) $userSchoolId
         ) {
             abort(403);
         }
@@ -224,10 +224,7 @@ class OrderController extends Controller
         $ordersQuery = Order::query()->whereIn('id', $orderIds);
 
         if ($restrictBySchool && $userSchoolId !== null) {
-            $ordersQuery->whereHas(
-                'student',
-                fn ($studentQuery) => $studentQuery->where('school_id', $userSchoolId),
-            );
+            $ordersQuery->where('school_id', $userSchoolId);
         }
 
         $orders = $ordersQuery->get();

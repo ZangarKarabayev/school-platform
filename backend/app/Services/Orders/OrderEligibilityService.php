@@ -28,6 +28,14 @@ class OrderEligibilityService
             return ['eligible' => false, 'classroom_id' => null, 'grade' => null];
         }
 
+        $nextTransfer = $student->schoolTransfers()->reorder()
+            ->whereDate('transferred_at', '>', $date->toDateString())
+            ->orderBy('transferred_at')->orderBy('id')->first();
+        $dateSchoolId = $nextTransfer !== null ? $nextTransfer->from_school_id : $student->school_id;
+        if ($nextTransfer !== null && $schoolId !== null && (int) $dateSchoolId !== $schoolId) {
+            return ['eligible' => false, 'classroom_id' => null, 'grade' => null];
+        }
+
         if ($schoolYear === null) {
             return [
                 'eligible' => $student->canCreateOrder(),

@@ -404,10 +404,15 @@ class DashboardController extends Controller
 
     private function formatPdfStudentName(string $fullName): string
     {
+        $suffix = '';
+        if (preg_match('/((?:\s+\([^()]*\))+)\s*$/u', $fullName, $matches) === 1) {
+            $suffix = $matches[1];
+            $fullName = mb_substr($fullName, 0, mb_strlen($fullName) - mb_strlen($matches[0]));
+        }
         $parts = preg_split('/\s+/u', trim($fullName), -1, PREG_SPLIT_NO_EMPTY);
 
         if ($parts === false || $parts === []) {
-            return $fullName;
+            return $fullName.$suffix;
         }
 
         $lastName = array_shift($parts);
@@ -421,7 +426,7 @@ class DashboardController extends Controller
             ->filter()
             ->implode('');
 
-        return trim($lastName.' '.$initials);
+        return trim($lastName.' '.$initials).$suffix;
     }
 
     private function prepareRuntimeForPdfExport(): void

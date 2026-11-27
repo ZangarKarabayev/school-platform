@@ -15,6 +15,8 @@ class Student extends Model
 {
     use SoftDeletes;
 
+    public ?\Carbon\CarbonInterface $schoolTransferDate = null;
+
     public const ORDER_ELIGIBLE_BENEFIT_TYPES = ['susn', 'voucher'];
 
     protected $fillable = [
@@ -72,6 +74,19 @@ class Student extends Model
         });
 
         static::updated(function (self $student): void {
+            if ($student->wasChanged('school_id')) {
+                $student->schoolTransfers()->create([
+                    'from_school_id' => $student->getOriginal('school_id'),
+                    'to_school_id' => $student->school_id,
+                    'from_classroom_id' => $student->getOriginal('classroom_id'),
+                    'to_classroom_id' => $student->classroom_id,
+                    'from_school_year' => $student->getOriginal('school_year'),
+                    'to_school_year' => $student->school_year,
+                    'changed_by_user_id' => auth()->id(),
+                    'transferred_at' => $student->schoolTransferDate ?? now()->startOfDay(),
+                ]);
+            }
+
             if (! $student->wasChanged('photo')) {
                 return;
             }
@@ -162,6 +177,11 @@ class Student extends Model
         return $this->hasMany(StudentEnrollment::class);
     }
 
+    public function schoolTransfers(): HasMany
+    {
+        return $this->hasMany(StudentSchoolTransfer::class)->orderByDesc('transferred_at')->orderByDesc('id');
+    }
+
     public function currentEnrollment(): HasOne
     {
         return $this->hasOne(StudentEnrollment::class)
@@ -179,6 +199,34 @@ class Student extends Model
         return $query->whereHas('latestMealBenefit', function (Builder $benefitQuery): void {
             $benefitQuery->whereIn('type', self::ORDER_ELIGIBLE_BENEFIT_TYPES);
         });
+    }
+
+    public function scopeSearchDirectory(Builder $query, ?string $search): Builder
+    {
+        if (trim($search ?? '') === '') {
+            return $query;
+        }
+
+        $lower = 'LOWER';
+        if ($query->getConnection()->getDriverName() === 'sqlite') {
+            // SQLite's built-in LOWER handles ASCII only.
+            $query->getConnection()->getPdo()->sqliteCreateFunction(
+                'student_name_lower', fn ($value) => mb_strtolower((string) $value, 'UTF-8'), 1,
+            );
+            $lower = 'student_name_lower';
+        }
+
+        foreach (preg_split('/\s+/u', trim($search), flags: PREG_SPLIT_NO_EMPTY) as $term) {
+            $pattern = '%'.mb_strtolower($term, 'UTF-8').'%';
+            $query->where(fn (Builder $names) => $names
+                ->whereRaw($lower.'(first_name) LIKE ?', [$pattern])
+                ->orWhereRaw($lower.'(last_name) LIKE ?', [$pattern])
+                ->orWhereRaw($lower.'(middle_name) LIKE ?', [$pattern])
+                ->orWhere('iin', 'like', '%'.$term.'%')
+                ->orWhere('student_number', 'like', '%'.$term.'%'));
+        }
+
+        return $query;
     }
 
     public function canCreateOrder(): bool

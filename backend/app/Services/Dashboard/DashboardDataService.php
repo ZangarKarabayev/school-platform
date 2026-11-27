@@ -48,9 +48,9 @@ class DashboardDataService
         $ordersAggregateBase = DB::table('orders as o')->whereNull('o.deleted_at')
             ->join('students as s', 's.id', '=', 'o.student_id')
             ->leftJoin('classrooms as c', 'c.id', '=', 'o.classroom_id')
-            ->leftJoin('schools as sch', 'sch.id', '=', 's.school_id')
+            ->leftJoin('schools as sch', 'sch.id', '=', 'o.school_id')
             ->leftJoin('districts as d', 'd.id', '=', 'sch.district_id')
-            ->whereBetween('o.order_date', [$filters['date_from'], $filters['date_to']]);
+            ->whereBetween('o.order_date', [$filters['date_from'], Carbon::parse($filters['date_to'])->endOfDay()]);
 
         $this->applyScopeFilterToBuilder($ordersAggregateBase, $scopeConfig, $filters, 's', 'sch', 'd');
 
@@ -119,6 +119,9 @@ class DashboardDataService
             ->first();
 
         $studentsWithOrdersCount = (clone $ordersAggregateBase)
+            ->whereColumn('s.school_id', 'o.school_id')
+            ->whereNull('s.deleted_at')
+            ->where('s.status', '!=', 'graduated')
             ->selectRaw('COUNT(DISTINCT o.student_id) as value')
             ->first();
 
@@ -127,15 +130,16 @@ class DashboardDataService
         $susnStudents = (int) ($studentsStats->susn_count ?? 0);
         $voucherStudents = (int) ($studentsStats->voucher_count ?? 0);
         $otherStudents = max($totalStudents - $voucherStudents - $susnStudents, 0);
-        $ordersTableBase = DB::table('students as s')
-            ->leftJoin('orders as o', function ($join) use ($filters): void {
-                $join->on('o.student_id', '=', 's.id')
-                    ->whereNull('o.deleted_at')
-                    ->whereBetween('o.order_date', [$filters['date_from'], $filters['date_to']]);
-            })
+        // Keep current students with zero meals, and historical meals in their own school.
+        $tableEntries = DB::table('orders')->whereNull('deleted_at')
+            ->whereBetween('order_date', [$filters['date_from'], Carbon::parse($filters['date_to'])->endOfDay()])
+            ->select('student_id', 'school_id', 'classroom_id', 'order_date')
+            ->unionAll(DB::table('students')->selectRaw('id as student_id, school_id, classroom_id, NULL as order_date'));
+        $ordersTableBase = DB::query()->fromSub($tableEntries, 'o')
+            ->join('students as s', 's.id', '=', 'o.student_id')
             ->leftJoin('classrooms as c', 'c.id', '=', 'o.classroom_id')
             ->leftJoin('classrooms as current_c', 'current_c.id', '=', 's.classroom_id')
-            ->leftJoin('schools as sch', 'sch.id', '=', 's.school_id')
+            ->leftJoin('schools as sch', 'sch.id', '=', 'o.school_id')
             ->leftJoin('districts as d', 'd.id', '=', 'sch.district_id');
 
         $this->applyScopeFilterToBuilder($ordersTableBase, $scopeConfig, $filters, 's', 'sch', 'd');
@@ -303,7 +307,7 @@ class DashboardDataService
                 $allowedSchoolIds = $scopeConfig['schools']->pluck('id')->all();
 
                 if (in_array($filters['school_id'], $allowedSchoolIds, true)) {
-                    $query->where($studentAlias.'.school_id', $filters['school_id']);
+                    $query->where($schoolAlias.'.id', $filters['school_id']);
 
                     return;
                 }
@@ -323,7 +327,7 @@ class DashboardDataService
         $allowedSchoolId = $scopeConfig['schools']->first()?->id;
 
         if ($allowedSchoolId !== null) {
-            $query->where($studentAlias.'.school_id', $allowedSchoolId);
+            $query->where($schoolAlias.'.id', $allowedSchoolId);
         } else {
             $query->whereRaw('1 = 0');
         }
@@ -361,7 +365,8 @@ class DashboardDataService
         $orders = $ordersAggregateBase
             ->select([
                 's.id as student_id',
-                's.school_id',
+                'o.school_id',
+                's.school_id as current_school_id',
                 's.last_name',
                 's.first_name',
                 's.middle_name',
@@ -381,19 +386,22 @@ class DashboardDataService
 
         foreach ($orders as $order) {
             $studentId = (int) $order->student_id;
+            $rowKey = $studentId.':'.$order->school_id.':'.$order->classroom_name;
 
-            if (! isset($rows[$studentId])) {
+            if (! isset($rows[$rowKey])) {
                 $fullName = trim(implode(' ', array_filter([
                     (string) $order->last_name,
                     (string) $order->first_name,
                     (string) $order->middle_name,
                 ])));
 
-                $rows[$studentId] = [
+                $rows[$rowKey] = [
                     'number' => 0,
                     'student_id' => $studentId,
                     'school_id' => $order->school_id,
                     'full_name' => ($fullName !== '' ? $fullName : '#'.$studentId)
+                        .($order->school_id !== null && $order->current_school_id !== null && (int) $order->school_id !== (int) $order->current_school_id
+                            ? ' ('.__('school_transfers.departed').')' : '')
                         .($order->deleted_at !== null ? ' ('.__('ui.common.deleted').')' : ''),
                     'classroom_name' => (string) ($order->classroom_name ?? '-'),
                     'values' => array_fill_keys($dayKeys, 0),
@@ -407,12 +415,12 @@ class DashboardDataService
 
             $dateKey = Carbon::parse($order->order_date)->toDateString();
 
-            if (! isset($rows[$studentId]['values'][$dateKey]) || $rows[$studentId]['values'][$dateKey] === 1) {
+            if (! isset($rows[$rowKey]['values'][$dateKey]) || $rows[$rowKey]['values'][$dateKey] === 1) {
                 continue;
             }
 
-            $rows[$studentId]['values'][$dateKey] = 1;
-            $rows[$studentId]['total']++;
+            $rows[$rowKey]['values'][$dateKey] = 1;
+            $rows[$rowKey]['total']++;
             $columnTotals[$dateKey]++;
         }
 

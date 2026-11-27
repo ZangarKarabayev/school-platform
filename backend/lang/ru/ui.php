@@ -73,6 +73,7 @@ return [
         'add' => 'Добавить'
     ],
     'menu' => [
+        'student-school-transfers' => 'История переводов',
         'dashboard' => 'Табло заказов',
         'students' => 'Ученики',
         'classes' => 'Классы',

@@ -10,6 +10,7 @@ use App\Http\Controllers\LibraryController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\ReportsController;
 use App\Http\Controllers\StudentController;
+use App\Http\Controllers\StudentSchoolTransferController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/account-pending', [WebAuthController::class, 'showPendingActivation'])->name('auth.pending');
@@ -51,6 +52,7 @@ Route::middleware('auth')->group(function (): void {
         Route::get('/dashboard/export-orders-table', [DashboardController::class, 'exportOrdersTable'])->name('dashboard.export-orders-table');
         Route::get('/dashboard/export-orders-table/pdf', [DashboardController::class, 'exportOrdersTablePdf'])->name('dashboard.export-orders-table-pdf');
         Route::get('/students', [StudentController::class, 'index'])->name('students.index');
+        Route::get('/student-school-transfers', [StudentSchoolTransferController::class, 'index'])->name('student-school-transfers.index');
         Route::post('/students', [StudentController::class, 'store'])->name('students.store');
         Route::post('/students/import', [StudentController::class, 'import'])->name('students.import');
         Route::post('/students/bulk-meal-benefit', [StudentController::class, 'bulkUpdateMealBenefit'])->name('students.bulk-meal-benefit');

@@ -47,6 +47,29 @@ class OrderListTest extends TestCase
         return Order::query()->create($data + ['student_id' => $student->id, 'order_date' => $date, 'status' => 'created']);
     }
 
+    public function test_transferred_students_orders_remain_accessible_only_to_the_order_school(): void
+    {
+        $this->travelTo(now()->setDate(2026, 10, 21));
+        $oldSchool = $this->school('Old');
+        $newSchool = $this->school('New');
+        $student = Student::create(['school_id' => $oldSchool->id]);
+        $oldOrder = $this->order($student);
+        $student->update(['school_id' => $newSchool->id]);
+        $newOrder = $this->order($student, '2026-10-21');
+
+        foreach ([$oldSchool->id => $oldOrder, $newSchool->id => $newOrder] as $schoolId => $order) {
+            $this->actingAs($this->login($schoolId === $oldSchool->id ? $oldSchool : $newSchool), 'api');
+            foreach (['/orders', '/students/'.$student->id.'/orders'] as $path) {
+                $this->getJson('/api/mobile/v1'.$path)->assertOk()
+                    ->assertJsonCount(1, 'orders')->assertJsonPath('orders.0.id', $order->id);
+            }
+        }
+
+        $this->deleteJson('/api/mobile/v1/orders/'.$oldOrder->id)->assertNotFound();
+        $this->actingAs($this->login($oldSchool), 'api');
+        $this->deleteJson('/api/mobile/v1/orders/'.$oldOrder->id)->assertNoContent();
+    }
+
     public function test_kitchen_can_read_only_its_school_orders(): void
     {
         $school = $this->school('Own');

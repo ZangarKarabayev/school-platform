@@ -13,6 +13,8 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Infolists\Components\RepeatableEntry;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Builder;
@@ -74,6 +76,8 @@ class StudentForm
                     ->label(__('admin.labels.organization'))
                     ->relationship('school', 'name')
                     ->getOptionLabelFromRecordUsing(fn ($record): string => $record->display_name)
+                    ->disabled(fn (string $operation): bool => $operation === 'edit')
+                    ->helperText(fn (string $operation): ?string => $operation === 'edit' ? __('school_transfers.use_action') : null)
                     ->searchable()
                     ->preload(),
                 Select::make('language')->label(__('admin.labels.language'))->options([
@@ -107,6 +111,21 @@ class StudentForm
                             $component->state($record->latestMealBenefit?->type);
                         }
                     }),
+                Section::make(__('school_transfers.history'))
+                    ->visible(fn (?Student $record): bool => $record !== null)
+                    ->schema([
+                        RepeatableEntry::make('schoolTransfers')
+                            ->hiddenLabel()
+                            ->placeholder(__('school_transfers.empty'))
+                            ->schema([
+                                TextEntry::make('transferred_at')->label(__('school_transfers.date'))->date('d.m.Y'),
+                                TextEntry::make('fromSchool.display_name')->label(__('school_transfers.from_school'))->placeholder('-'),
+                                TextEntry::make('toSchool.display_name')->label(__('school_transfers.to_school'))->placeholder('-'),
+                                TextEntry::make('fromClassroom.full_name')->label(__('school_transfers.from_classroom'))->placeholder('-'),
+                                TextEntry::make('toClassroom.full_name')->label(__('school_transfers.to_classroom'))->placeholder('-'),
+                                TextEntry::make('changedByUser.name')->label(__('school_transfers.changed_by'))->placeholder(__('school_transfers.system')),
+                            ])->columns(3),
+                    ])->columnSpanFull(),
                 Section::make(__('admin.labels.parents'))
                     ->schema([
                         Repeater::make('parents')

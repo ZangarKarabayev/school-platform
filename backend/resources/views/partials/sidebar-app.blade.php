@@ -58,6 +58,14 @@
                 'allowed_roles' => ['teacher', 'director', 'super_admin'],
             ],
             [
+                'key' => 'student-school-transfers',
+                'label' => __('school_transfers.history'),
+                'href' => route('student-school-transfers.index'),
+                'icon' => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16m-4-4 4 4-4 4M20 17H4m4-4-4 4 4 4"/></svg>',
+                'active' => request()->routeIs('student-school-transfers.*'),
+                'allowed_roles' => ['teacher', 'director', 'super_admin', 'support_admin'],
+            ],
+            [
                 'key' => 'kitchen',
                 'label' => __('ui.menu.kitchen'),
                 'href' => route('kitchen.index'),

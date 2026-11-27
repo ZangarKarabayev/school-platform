@@ -158,18 +158,7 @@ class StudentController extends Controller
         $students = Student::query()
             ->with(['classroom', 'school', 'latestMealBenefit'])
             ->when($restrictClassroomFilter && $userSchoolId !== null, fn ($query) => $query->where('school_id', $userSchoolId))
-            ->when($filters['search'] !== '', function ($query) use ($filters): void {
-                $search = $filters['search'];
-
-                $query->where(function ($subQuery) use ($search): void {
-                    $subQuery
-                        ->where('iin', 'like', "%{$search}%")
-                        ->orWhere('student_number', 'like', "%{$search}%")
-                        ->orWhere('first_name', 'like', "%{$search}%")
-                        ->orWhere('last_name', 'like', "%{$search}%")
-                        ->orWhere('middle_name', 'like', "%{$search}%");
-                });
-            })
+            ->searchDirectory($filters['search'])
             ->when($filters['classroom_id'] !== null, fn ($query) => $query->where('classroom_id', $filters['classroom_id']))
             ->when($filters['school_id'] !== null, fn ($query) => $query->where('school_id', $filters['school_id']))
             ->when($filters['status'] !== '', function ($query) use ($filters): void {
@@ -302,6 +291,7 @@ class StudentController extends Controller
                 'school',
                 'latestMealBenefit',
                 'orders' => fn ($query) => $query
+                    ->when($userSchoolId !== null, fn ($orders) => $orders->where('school_id', $userSchoolId))
                     ->with('dish')
                     ->orderByDesc('order_date')
                     ->orderByDesc('id'),

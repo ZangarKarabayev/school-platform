@@ -73,6 +73,7 @@ return [
         'add' => 'Қосу'
     ],
     'menu' => [
+        'student-school-transfers' => 'Ауыстыру тарихы',
         'dashboard' => 'Тапсырыс тақтасы',
         'students' => 'Оқушылар',
         'classes' => 'Сыныптар',

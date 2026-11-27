@@ -40,7 +40,7 @@ class GenerateReportJob implements ShouldQueue
         try {
             $orders = Order::query()
                 ->with(['student.classroom', 'student.latestMealBenefit', 'student.school', 'classroom'])
-                ->whereBetween('order_date', [$report->date_from, $report->date_to])
+                ->whereBetween('order_date', [$report->date_from, $report->date_to->copy()->endOfDay()])
                 ->tap(fn ($query) => $this->applyOrderReportFilters($query, $report))
                 ->orderBy('order_date')
                 ->orderBy('id')
@@ -62,6 +62,7 @@ class GenerateReportJob implements ShouldQueue
             $filename = $safeName
                 .'_'.$report->date_from->format('d.m.Y')
                 .'-'.$report->date_to->format('d.m.Y')
+                .'_'.$report->id
                 .'.xlsx';
             $filePath = $directory.'/'.$filename;
             $path = Storage::disk('local')->path($filePath);
@@ -150,36 +151,7 @@ class GenerateReportJob implements ShouldQueue
             ->setBackgroundColor('F2F2F2')
             ->setCellAlignment(CellAlignment::CENTER);
 
-        $studentDatesMap = $orders
-            ->groupBy('student_id')
-            ->map(function (Collection $studentOrders): Collection {
-                return $studentOrders
-                    ->pluck('order_date')
-                    ->filter()
-                    ->map(fn ($date) => $date->format('Y-m-d'))
-                    ->unique()
-                    ->flip()
-                    ->map(fn () => true);
-            });
-
-        $byClass = $students
-            ->groupBy(fn (Student $student) => $student->classroom?->full_name ?? '-')
-            ->map(function (Collection $classStudents) use ($studentDatesMap): Collection {
-                return $classStudents
-                    ->map(function (Student $student) use ($studentDatesMap): array {
-                        $dates = $studentDatesMap->get($student->id, collect());
-
-                        return [
-                            'student' => $student,
-                            'sort_key' => mb_strtoupper((string) $student->full_name),
-                            'name' => $student->full_name ?: '-',
-                            'dates' => $dates,
-                            'total' => $dates->count(),
-                        ];
-                    })
-                    ->sortBy('sort_key')
-                    ->values();
-            });
+        $byClass = $this->buildClassRows($orders, $students);
 
         $byClass = $byClass->sortKeysUsing(function (string $a, string $b): int {
             preg_match('/^(\d+)(.*)$/', $a, $ma);
@@ -320,6 +292,49 @@ class GenerateReportJob implements ShouldQueue
         $writer->close();
     }
 
+    private function buildClassRows(Collection $orders, Collection $students): Collection
+    {
+        $rows = collect();
+        foreach ($orders as $order) {
+            $student = $order->student;
+            if ($student === null) {
+                continue;
+            }
+            $className = $order->classroom?->full_name ?? $student->classroom?->full_name ?? '-';
+            $key = $student->id.':'.$order->school_id.':'.$className;
+            $row = $rows->get($key, [
+                'class_name' => $className,
+                'sort_key' => mb_strtoupper((string) $student->full_name),
+                'name' => ($student->full_name ?: '-')
+                    .($order->school_id !== null && $student->school_id !== null && (int) $order->school_id !== (int) $student->school_id
+                        ? ' ('.__('school_transfers.departed').')' : ''),
+                'dates' => collect(),
+            ]);
+            $row['dates']->put($order->order_date->format('Y-m-d'), true);
+            $rows->put($key, $row);
+        }
+
+        // Preserve zero-meal rows, without duplicating a student represented by orders.
+        $orderedStudentIds = $orders->pluck('student_id')->unique();
+        foreach ($students as $student) {
+            if ($orderedStudentIds->contains($student->id)) {
+                continue;
+            }
+            $rows->push([
+                'class_name' => $student->classroom?->full_name ?? '-',
+                'sort_key' => mb_strtoupper((string) $student->full_name),
+                'name' => $student->full_name ?: '-',
+                'dates' => collect(),
+            ]);
+        }
+
+        return $rows->map(function (array $row): array {
+            $row['total'] = $row['dates']->count();
+
+            return $row;
+        })->groupBy('class_name')->map(fn (Collection $rows) => $rows->sortBy('sort_key')->values());
+    }
+
     private function applyStudentReportFilters($query, GeneratedReport $report)
     {
         $query->where('status', '!=', 'graduated');
@@ -350,10 +365,7 @@ class GenerateReportJob implements ShouldQueue
     {
         $query->when(
             $report->school_id !== null,
-            fn ($orderQuery) => $orderQuery->whereHas(
-                'student',
-                fn ($studentQuery) => $studentQuery->where('school_id', $report->school_id),
-            ),
+            fn ($orderQuery) => $orderQuery->where('school_id', $report->school_id),
         );
 
         match ($report->report_type) {

@@ -79,6 +79,11 @@ class OrderCreationService
             foreach ($students as $student) {
                 $existing = Order::query()->where('student_id', $student->id)->whereDate('order_date', $data['order_date'])->first();
                 if ($existing) {
+                    if ($schoolId !== null && (int) $existing->school_id !== $schoolId) {
+                        $results[] = ['student_id' => $student->id, 'result' => 'skipped', 'order_id' => null, 'reason' => 'already_ordered_in_another_school'];
+
+                        continue;
+                    }
                     $results[] = ['student_id' => $student->id, 'result' => 'already_exists', 'order_id' => $existing->id, 'reason' => null];
 
                     continue;
