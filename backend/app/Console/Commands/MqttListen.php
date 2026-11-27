@@ -27,18 +27,18 @@ class MqttListen extends Command
         $mqtt = new MqttClient(
             config('mqtt.host'),
             (int) config('mqtt.port'),
-            config('mqtt.client_id') . '_listener',
+            config('mqtt.client_id').'_listener',
             MqttClient::MQTT_3_1_1
         );
 
         $settings = (new ConnectionSettings)
             ->setKeepAliveInterval(60);
 
-        if (!empty(config('mqtt.username'))) {
+        if (! empty(config('mqtt.username'))) {
             $settings = $settings->setUsername((string) config('mqtt.username'));
         }
 
-        if (!empty(config('mqtt.password'))) {
+        if (! empty(config('mqtt.password'))) {
             $settings = $settings->setPassword((string) config('mqtt.password'));
         }
 
@@ -54,18 +54,19 @@ class MqttListen extends Command
                 $data = json_decode((string) $normalized, true);
             }
 
-            if (!is_array($data)) {
+            if (! is_array($data)) {
                 Log::channel('faceid')->warning('TERMINAL RESPONSE INVALID JSON', [
                     'topic' => $topic,
                     'raw' => $raw,
                 ]);
+
                 return;
             }
 
             preg_match('#^mqtt/face/([^/]+)/Ack$#', $topic, $matches);
             $terminalId = $matches[1] ?? null;
 
-            if (!$terminalId) {
+            if (! $terminalId) {
                 return;
             }
 
@@ -128,7 +129,7 @@ class MqttListen extends Command
             if ($operator === 'EditPerson-Ack' && $code === '477' && $customId) {
                 $retryLock = "faceid:retry:{$terminalId}:{$customId}";
 
-                if (!Cache::add($retryLock, 1, now()->addMinutes(15))) {
+                if (! Cache::add($retryLock, 1, now()->addMinutes(15))) {
                     Log::channel('faceid')->warning('FACEID RETRY SKIPPED BY LOCK', [
                         'terminal_id' => $terminalId,
                         'custom_id' => $customId,
@@ -144,7 +145,7 @@ class MqttListen extends Command
                 $customIdValue = trim((string) $customId);
                 $student = $this->resolveStudentForTerminalCustomId((string) $terminalId, $customIdValue);
 
-                if (!$student || !$student->photo || !Storage::disk('public')->exists($student->photo)) {
+                if (! $student || ! $student->photo || ! Storage::disk('public')->exists($student->photo)) {
                     Log::channel('faceid')->warning('FACEID RETRY WITH SIMILARITY OFF SKIPPED', [
                         'terminal_id' => $terminalId,
                         'custom_id' => $customId,
@@ -184,7 +185,17 @@ class MqttListen extends Command
                     'pic' => $picBase64,
                 ];
 
-                $resendMessageId = app(MqttService::class)->sendEditPersonFromVendorSpec($info, (string) $terminalId);
+                try {
+                    $resendMessageId = app(MqttService::class)->sendEditPersonFromVendorSpec($info, (string) $terminalId);
+                } catch (\RuntimeException $exception) {
+                    Log::channel('faceid')->error('FACEID RETRY PHOTO SEND FAILED', [
+                        'terminal_id' => $terminalId,
+                        'student_id' => $student->id,
+                        'error' => $exception->getMessage(),
+                    ]);
+
+                    return;
+                }
 
                 Log::channel('faceid')->warning('FACEID RETRY EDIT SENT WITH SIMILARITY OFF', [
                     'terminal_id' => $terminalId,

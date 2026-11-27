@@ -15,18 +15,18 @@ class MqttService
         $mqtt = new MqttClient(
             config('mqtt.host'),
             config('mqtt.port'),
-            config('mqtt.client_id') . '_' . $clientSuffix,
+            config('mqtt.client_id').'_'.$clientSuffix,
             MqttClient::MQTT_3_1_1
         );
 
         $settings = (new ConnectionSettings)
             ->setKeepAliveInterval(60);
 
-        if (!empty(config('mqtt.username'))) {
+        if (! empty(config('mqtt.username'))) {
             $settings = $settings->setUsername((string) config('mqtt.username'));
         }
 
-        if (!empty(config('mqtt.password'))) {
+        if (! empty(config('mqtt.password'))) {
             $settings = $settings->setPassword((string) config('mqtt.password'));
         }
 
@@ -55,17 +55,17 @@ class MqttService
         $mqtt = new MqttClient(
             config('mqtt.host'),
             config('mqtt.port'),
-            config('mqtt.client_id') . '_publisher',
+            config('mqtt.client_id').'_publisher',
             MqttClient::MQTT_3_1_1
         );
 
         $settings = (new ConnectionSettings)->setKeepAliveInterval(60);
 
-        if (!empty(config('mqtt.username'))) {
+        if (! empty(config('mqtt.username'))) {
             $settings = $settings->setUsername((string) config('mqtt.username'));
         }
 
-        if (!empty(config('mqtt.password'))) {
+        if (! empty(config('mqtt.password'))) {
             $settings = $settings->setPassword((string) config('mqtt.password'));
         }
 
@@ -107,7 +107,13 @@ class MqttService
 
     public function sendEditPersonFromVendorSpec(array $info, string $terminalId): string
     {
-        $mqtt = $this->connect('edit_person');
+        if (isset($info['pic'])) {
+            $binary = base64_decode((string) $info['pic'], true);
+            if ($binary === false) {
+                throw new \RuntimeException('Invalid terminal photo base64.');
+            }
+            $info['pic'] = app(TerminalPhoto::class)->encode($binary);
+        }
 
         $messageId = sprintf(
             'ID:devicehost-%d:%d:%s',
@@ -122,7 +128,17 @@ class MqttService
             'info' => $info,
         ];
 
+        $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        // The vendor limits the complete command to 1M, including base64 and metadata.
+        if (strlen($json) > 950_000) {
+            throw new \RuntimeException('Terminal command exceeds the 1M packet limit.');
+        }
+
+        $mqtt = $this->connect('edit_person');
+
         Log::info('FACEID MQTT REQUEST', [
+            'payload_bytes' => strlen($json),
+            'photo_base64_bytes' => strlen($info['pic'] ?? ''),
             'terminal_id' => $terminalId,
             'topic' => "mqtt/face/{$terminalId}",
             'message_id' => $messageId,
@@ -132,7 +148,7 @@ class MqttService
 
         $mqtt->publish(
             "mqtt/face/{$terminalId}",
-            json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            $json,
             1
         );
 

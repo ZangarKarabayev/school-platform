@@ -29,7 +29,7 @@ class SyncFaceIdStudentsJob implements ShouldBeUnique, ShouldQueue
     public function __construct(
         public int $schoolId,
         public ?string $forcedTerminalId = null,
-        public int $delayMs = 500,
+        public int $delayMs = 1200,
     ) {}
 
     public function uniqueId(): string
@@ -43,7 +43,7 @@ class SyncFaceIdStudentsJob implements ShouldBeUnique, ShouldQueue
 
     public function handle(MqttService $mqttService): void
     {
-        $delayMicros = max(0, $this->delayMs) * 1000;
+        $delayMicros = max(1200, $this->delayMs) * 1000;
         $school = School::query()->find($this->schoolId);
 
         if (! $school) {
@@ -69,7 +69,7 @@ class SyncFaceIdStudentsJob implements ShouldBeUnique, ShouldQueue
         Log::channel('faceid')->info('FACEID SYNC START', [
             'school_id' => $school->id,
             'terminal_id' => $terminalId,
-            'delay_ms' => $this->delayMs,
+            'delay_ms' => $delayMicros / 1000,
         ]);
 
         $serverIp = config('mqtt.server_ip')
@@ -147,7 +147,21 @@ class SyncFaceIdStudentsJob implements ShouldBeUnique, ShouldQueue
 
                     $requestTopic = "mqtt/face/{$terminalId}";
                     $ackTopic = "{$requestTopic}/Ack";
-                    $messageId = $mqttService->sendEditPersonFromVendorSpec($info, $terminalId);
+                    try {
+                        $messageId = $mqttService->sendEditPersonFromVendorSpec($info, $terminalId);
+                    } catch (\RuntimeException $exception) {
+                        Log::channel('faceid')->error('FACEID SYNC STUDENT FAILED', [
+                            'school_id' => $school->id,
+                            'terminal_id' => $terminalId,
+                            'student_id' => $student->id,
+                            'error' => $exception->getMessage(),
+                        ]);
+                        if ($delayMicros > 0) {
+                            usleep($delayMicros);
+                        }
+
+                        continue;
+                    }
 
                     Log::channel('faceid')->info('FACEID SYNC STUDENT SENT', [
                         'school_id' => $school->id,

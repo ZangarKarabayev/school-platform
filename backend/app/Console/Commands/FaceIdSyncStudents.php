@@ -11,13 +11,13 @@ class FaceIdSyncStudents extends Command
     protected $signature = 'faceid:sync-students
         {--school-id= : Sync only one school by id}
         {--terminal-id= : Force terminal id for selected organization(s)}
-        {--delay-ms=500 : Delay between student sends in milliseconds}';
+        {--delay-ms=1200 : Delay between student sends in milliseconds}';
 
     protected $description = 'Queue student sync to FaceID terminals.';
 
     public function handle(): int
     {
-        $delayMs = max(0, (int) $this->option('delay-ms'));
+        $delayMs = max(1200, (int) $this->option('delay-ms'));
         $schoolId = $this->option('school-id');
         $forcedTerminalId = $this->option('terminal-id');
 
@@ -31,6 +31,7 @@ class FaceIdSyncStudents extends Command
 
         if ($schools->isEmpty()) {
             $this->info('No organizations found for sync.');
+
             return self::SUCCESS;
         }
 
