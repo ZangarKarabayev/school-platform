@@ -3,18 +3,76 @@
 namespace Tests\Feature\Services;
 
 use App\Models\MealBenefit;
+use App\Models\Order;
 use App\Models\Student;
 use App\Modules\Organizations\Models\District;
 use App\Modules\Organizations\Models\Region;
 use App\Modules\Organizations\Models\School;
+use App\Services\SocialWallet\FailedTransactionRetryService;
 use App\Services\SocialWallet\SocialWalletService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Tests\TestCase;
 
 class SocialWalletServiceTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_business_rejections_are_saved_without_warning_even_with_http_200(): void
+    {
+        config()->set('services.social_wallet.base_url', 'https://wallet.test');
+        config()->set('services.social_wallet.username', 'demo');
+        config()->set('services.social_wallet.password', 'secret');
+        $school = $this->makeSchool();
+        $student = Student::query()->create([
+            'school_id' => $school->id, 'first_name' => 'Test', 'last_name' => 'Student', 'iin' => '123456789012',
+        ]);
+        Log::spy();
+
+        $messages = [
+            'Невозможно провести транзакцию по ваучеру со статусом Expired/Cancel/Deleted',
+            'Указанный ваучер привязан к другой школе',
+            'iin не найден',
+        ];
+        $sequence = Http::sequence();
+        foreach ($messages as $message) {
+            $sequence->push(['success' => false, 'error_msg' => $message], 200);
+        }
+        Http::fake(['*' => $sequence]);
+
+        foreach ($messages as $index => $message) {
+            $order = Order::query()->create([
+                'student_id' => $student->id, 'order_date' => '2026-12-'.sprintf('%02d', $index + 1), 'order_time' => '12:00:00',
+            ]);
+
+            $this->assertFalse(app(SocialWalletService::class)->sendMealTransaction($order));
+            $this->assertFalse($order->fresh()->transaction_status);
+            $this->assertSame('[200] '.$message, $order->fresh()->transaction_error);
+            $this->assertFalse(app(FailedTransactionRetryService::class)->isRetryable($order->fresh()->transaction_error));
+        }
+
+        Log::shouldNotHaveReceived('warning');
+    }
+
+    public function test_unexpected_bad_request_still_produces_a_warning(): void
+    {
+        config()->set('services.social_wallet.base_url', 'https://wallet.test');
+        config()->set('services.social_wallet.username', 'demo');
+        config()->set('services.social_wallet.password', 'secret');
+        $student = Student::query()->create([
+            'school_id' => $this->makeSchool()->id, 'first_name' => 'Test', 'last_name' => 'Student', 'iin' => '123456789012',
+        ]);
+        $order = Order::query()->create([
+            'student_id' => $student->id, 'order_date' => '2026-12-02', 'order_time' => '12:00:00',
+        ]);
+        Http::fake(['*' => Http::response(['success' => false, 'error_msg' => 'Bad Request'], 400)]);
+        Log::spy();
+
+        $this->assertFalse(app(SocialWalletService::class)->sendMealTransaction($order));
+        Log::shouldHaveReceived('warning')->once();
+        $this->assertTrue(app(FailedTransactionRetryService::class)->isRetryable($order->fresh()->transaction_error));
+    }
 
     public function test_it_syncs_active_vouchers_and_updates_existing_voucher_records(): void
     {

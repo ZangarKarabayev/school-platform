@@ -119,11 +119,13 @@ class SocialWalletService
             $error = $this->extractTransactionError($response->status(), $payload);
             $this->markOrderTransaction($order, false, $error);
 
-            Log::warning('Social wallet transaction rejected', [
-                'order_id' => $order->id,
-                'status' => $response->status(),
-                'payload' => $payload,
-            ]);
+            if (app(FailedTransactionRetryService::class)->isRetryable($error)) {
+                Log::warning('Social wallet transaction rejected', [
+                    'order_id' => $order->id,
+                    'status' => $response->status(),
+                    'payload' => $payload,
+                ]);
+            }
         } catch (ConnectionException|RequestException|RuntimeException $exception) {
             $this->markOrderTransaction($order, false, $exception->getMessage());
 

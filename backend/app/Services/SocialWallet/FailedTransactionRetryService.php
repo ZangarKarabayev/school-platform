@@ -16,22 +16,20 @@ class FailedTransactionRetryService
             return false;
         }
 
-        if (str_contains($error, '[404]')
-            && (str_contains($error, 'iin') || str_contains($error, 'иин'))
+        if ((str_contains($error, 'iin') || str_contains($error, 'иин'))
             && (str_contains($error, 'не найден') || str_contains($error, 'not found'))) {
             return false;
         }
 
-        if (str_contains($error, '[400]')) {
-            if (str_contains($error, 'указанный ваучер привязан к другой школе')) {
-                return false;
-            }
+        // Business errors may arrive with HTTP 200 and no separate error code.
+        if (str_contains($error, 'указанный ваучер привязан к другой школе')) {
+            return false;
+        }
 
-            if (str_contains($error, 'невозможно провести транзакцию по ваучеру со статусом')) {
-                foreach (['expired', 'cancel', 'deleted'] as $status) {
-                    if (str_contains($error, $status)) {
-                        return false;
-                    }
+        if (str_contains($error, 'невозможно провести транзакцию по ваучеру со статусом')) {
+            foreach (['expired', 'cancel', 'deleted'] as $status) {
+                if (str_contains($error, $status)) {
+                    return false;
                 }
             }
         }
