@@ -108,12 +108,6 @@ class SocialWalletService
                     'school_bin' => $schoolBin,
                 ]);
 
-            Log::info('Social wallet transaction rejected', [
-                'iin' => $iin,
-                'date' => $this->formatOrderTimestampForSocialWallet($order),
-                'school_bin' => $schoolBin,
-            ]);
-
             $payload = $response->json();
 
             if ($response->successful() && ($payload['success'] ?? false) === true) {
