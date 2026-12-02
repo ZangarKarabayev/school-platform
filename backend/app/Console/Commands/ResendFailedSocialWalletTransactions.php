@@ -2,8 +2,8 @@
 
 namespace App\Console\Commands;
 
-use App\Jobs\SendSocialWalletTransactionJob;
 use App\Models\Order;
+use App\Services\SocialWallet\FailedTransactionRetryService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Validator;
 
@@ -49,24 +49,8 @@ class ResendFailedSocialWalletTransactions extends Command
             })
             ->orderBy('id');
 
-        $limit = $this->parseLimit();
-
-        if ($limit !== null) {
-            $query->limit($limit);
-        }
-
         $sync = (bool) $this->option('sync');
-        $count = 0;
-
-        $query->pluck('id')->each(function (int $orderId) use ($sync, &$count): void {
-            if ($sync) {
-                SendSocialWalletTransactionJob::dispatchSync($orderId);
-            } else {
-                SendSocialWalletTransactionJob::dispatch($orderId);
-            }
-
-            $count++;
-        });
+        $count = app(FailedTransactionRetryService::class)->resend($query, $this->parseLimit(), $sync);
 
         if ($count === 0) {
             $this->info('Failed Social Wallet transactions were not found.');

@@ -117,6 +117,36 @@ class ResendFailedSocialWalletTransactionsTest extends TestCase
         }
     }
 
+    public function test_it_excludes_permanent_errors_but_retries_timeout_and_bad_request(): void
+    {
+        Queue::fake();
+        $student = $this->makeStudent($this->makeSchool());
+        $errors = [
+            '[404] iin не найден',
+            '[404] IIN not found',
+            '[400] Невозможно провести транзакцию по ваучеру со статусом Expired',
+            '[400] Невозможно провести транзакцию по ваучеру со статусом Cancel',
+            '[400] Невозможно провести транзакцию по ваучеру со статусом Deleted',
+            '[400] Указанный ваучер привязан к другой школе',
+            '',
+        ];
+        foreach ($errors as $index => $error) {
+            $this->makeOrder($student, '2026-04-'.sprintf('%02d', $index + 1), false, $error);
+        }
+        $timeout = $this->makeOrder($student, '2026-04-20', false, 'cURL error 28: Operation timed out');
+        $badRequest = $this->makeOrder($student, '2026-04-21', false, '[400] Bad Request');
+
+        $this->artisan('social-wallet:resend-failed-transactions', ['--limit' => 2])
+            ->expectsOutput('2 failed Social Wallet transaction(s) queued for resend.')
+            ->assertExitCode(0);
+
+        Queue::assertPushed(SendSocialWalletTransactionJob::class, 2);
+        foreach ([$timeout, $badRequest] as $order) {
+            Queue::assertPushed(SendSocialWalletTransactionJob::class,
+                fn (SendSocialWalletTransactionJob $job): bool => $job->orderId === $order->id);
+        }
+    }
+
     private function makeStudent(School $school, string $iin = '123456789012'): Student
     {
         return Student::query()->create([

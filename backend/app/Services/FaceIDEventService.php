@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Jobs\DeleteMissingFaceIdStudentJob;
 use App\Jobs\SendSocialWalletTransactionJob;
 use App\Models\Order;
 use App\Models\Student;
@@ -33,7 +34,8 @@ class FaceIDEventService
     {
         $info = self::normalizeInfo($data);
         $deviceId = self::nullableInt($info['DeviceID'] ?? null);
-        $studentId = self::nullableInt($info['Notes'] ?? null);
+        $notes = trim((string) ($info['Notes'] ?? ''));
+        $studentId = ctype_digit($notes) && (int) $notes > 0 ? (int) $notes : null;
 
         if ($studentId === null) {
             Log::warning('FaceID verify skipped: invalid student_id in Notes', [
@@ -88,6 +90,10 @@ class FaceIDEventService
                 'classroom_id' => $student?->classroom_id,
                 'school_id' => $student?->school_id,
             ]);
+
+            if (! $student && $deviceId !== null && $deviceId > 0) {
+                DeleteMissingFaceIdStudentJob::dispatch($deviceId, $studentId);
+            }
 
             return;
         }

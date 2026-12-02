@@ -49,7 +49,15 @@ class FilamentAdminAccessTest extends TestCase
 
         $this->actingAs($user)
             ->get('/admin')
-            ->assertOk();
+            ->assertOk()
+            ->assertSee('Переотправить неуспешные транзакции');
+
+        \Illuminate\Support\Facades\Queue::fake();
+        \Livewire\Livewire::test(\App\Filament\Pages\Dashboard::class)
+            ->callAction('resendFailedTransactions')
+            ->assertHasNoActionErrors()
+            ->assertNotified('Нет транзакций для повторной отправки');
+        \Illuminate\Support\Facades\Queue::assertNothingPushed();
     }
 
     public function test_student_form_preloads_every_classroom_in_admin_panel(): void
