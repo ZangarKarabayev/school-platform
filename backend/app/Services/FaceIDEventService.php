@@ -22,10 +22,6 @@ class FaceIDEventService
             throw new \InvalidArgumentException('Missing operator field.');
         }
 
-        Log::info('FaceID event handling', [
-            'operator' => $operator,
-        ]);
-
         match ($operator) {
             'VerifyPush' => self::handleVerify($data),
             'HeartBeat' => self::handleHeartBeat($data),
@@ -78,14 +74,6 @@ class FaceIDEventService
             ],
         );
 
-        Log::info('FaceID verify event saved', [
-            'verify_event_id' => $verifyEvent->id,
-            'device_id' => $verifyEvent->device_id,
-            'student_id' => $studentId,
-            'create_time' => optional($verifyEvent->create_time)?->toDateTimeString(),
-            'verify_status' => $verifyEvent->verify_status,
-        ]);
-
         $terminal = self::upsertTerminal($info, $school?->id, $createTime);
 
         $student = Student::query()
@@ -126,28 +114,14 @@ class FaceIDEventService
             $school?->id,
         );
         $grade = $eligibility['grade'] ?? 0;
-        $benefitType = $student->latestMealBenefit?->type;
         $orderCalendarService = app(OrderCalendarService::class);
         $resolvedClassroomId = $eligibility['classroom_id'] ?? $student->classroom_id;
 
         if (! $eligibility['eligible']) {
-            Log::info('FaceID verify order skipped by eligibility', [
-                'verify_event_id' => $verifyEvent->id,
-                'student_id' => $student->id,
-                'grade' => $grade,
-                'benefit_type' => $benefitType,
-            ]);
-
             return;
         }
 
         if ($orderCalendarService->isBlockedOrderDate($createTime, $grade)) {
-            Log::info('FaceID verify order skipped by non-working date', [
-                'verify_event_id' => $verifyEvent->id,
-                'student_id' => $student->id,
-                'order_date' => $createTime->toDateString(),
-            ]);
-
             return;
         }
 
@@ -171,14 +145,6 @@ class FaceIDEventService
         if ($order->wasRecentlyCreated) {
             SendSocialWalletTransactionJob::dispatch($order->id);
         }
-
-        Log::info('FaceID order ensured', [
-            'verify_event_id' => $verifyEvent->id,
-            'student_id' => $student->id,
-            'order_id' => $order->id,
-            'order_date' => $order->order_date,
-            'transaction_status' => $order->transaction_status,
-        ]);
     }
 
     protected static function handleHeartBeat(array $data): void
@@ -188,12 +154,6 @@ class FaceIDEventService
         $time = self::parseTimestamp($info['Time'] ?? null);
 
         self::upsertTerminal($info, $school?->id, $time);
-
-        Log::info('FaceID heartbeat handled', [
-            'device_id' => self::nullableInt($info['DeviceID'] ?? null),
-            'school_id' => $school?->id,
-            'time' => $time->toDateTimeString(),
-        ]);
     }
 
     protected static function normalizeInfo(array $data): array
