@@ -225,6 +225,58 @@ class StudentPhotoSyncTest extends TestCase
         Queue::assertPushed(SyncFaceIdStudentsJob::class, 1);
     }
 
+    public function test_live_progress_counts_current_deliveries_respects_search_and_terminal_and_ignores_status_filter(): void
+    {
+        $this->actingAs(User::factory()->create());
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $school = $this->school();
+        Terminal::create(['school_id' => $school->id, 'device_id' => 123]);
+        Terminal::create(['school_id' => $school->id, 'device_id' => 456]);
+        $students = [];
+        for ($i = 0; $i < 4; $i++) {
+            $students[] = Student::create(['first_name' => 'ProgressStudent'.$i, 'school_id' => $school->id, 'photo' => 'progress-'.$i.'.jpg']);
+        }
+        $tracker = app(StudentPhotoSyncService::class);
+        foreach (array_slice($students, 0, 3) as $i => $student) {
+            $sync = $tracker->prepare($student, '123', 'progress-'.$i);
+            $tracker->sent($sync);
+            if ($i !== 1) {
+                $tracker->acknowledge('123', $this->ack('progress-'.$i, $i === 0 ? '200' : '464'));
+            }
+        }
+        Student::create(['first_name' => 'NoTerminalStudent', 'photo' => 'other.jpg']);
+
+        $page = Livewire::test(ListStudentPhotoStatuses::class)
+            ->assertSee(__('photo_sync.progress.title'))
+            ->assertSee('role="progressbar"', escape: false);
+        $progress = $page->instance()->getPhotoSyncProgress();
+        $this->assertSame(9, $progress['total']);
+        $this->assertSame(['not_sent' => 6, 'sent' => 1, 'accepted' => 1, 'rejected' => 1, 'no_photo' => 0], $progress['counts']);
+        $this->assertSame(33.3, $progress['dispatch_percent']);
+
+        $page->filterTable('school', $school->id);
+        $this->assertSame(8, $page->instance()->getPhotoSyncProgress()['total']);
+        $page->filterTable('terminal', '123')->filterTable('status', 'accepted');
+        $progress = $page->instance()->getPhotoSyncProgress();
+        $this->assertSame(4, $progress['total']);
+        $this->assertEquals(75, $progress['dispatch_percent']);
+        $this->assertEquals(25, $progress['accepted_percent']);
+
+        $tracker->acknowledge('123', $this->ack('progress-1'));
+        $page->call('$refresh');
+        $progress = $page->instance()->getPhotoSyncProgress();
+        $this->assertSame(2, $progress['counts']['accepted']);
+        $this->assertSame(0, $progress['counts']['sent']);
+        $this->assertEquals(50, $progress['accepted_percent']);
+
+        $page->searchTable('progressstudent0');
+        $this->assertSame(1, $page->instance()->getPhotoSyncProgress()['total']);
+        $this->assertEquals(100, $page->instance()->getPhotoSyncProgress()['accepted_percent']);
+        $page->searchTable('does-not-exist');
+        $this->assertSame(0, $page->instance()->getPhotoSyncProgress()['total']);
+        $this->assertEquals(0, $page->instance()->getPhotoSyncProgress()['dispatch_percent']);
+    }
+
     public function test_terminal_lock_blocks_same_terminal_batches_but_allows_other_terminals(): void
     {
         $school = $this->school();

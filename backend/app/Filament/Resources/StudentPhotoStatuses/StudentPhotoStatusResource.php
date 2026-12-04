@@ -85,7 +85,7 @@ class StudentPhotoStatusResource extends Resource
                 ->query(fn (Builder $query, array $data) => $query->when($data['value'] ?? null,
                     fn (Builder $query, $id) => $query->where('terminals.device_id', $id))),
         ])->recordActions([])->toolbarActions([])->recordUrl(null)
-            ->poll('15s')->defaultSort('students.id', 'desc');
+            ->poll('5s')->defaultSort('students.id', 'desc');
     }
 
     public static function getPages(): array
