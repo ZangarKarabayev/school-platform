@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\StudentParent;
+use App\Modules\Access\Application\Services\ParentRoleAssigner;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -98,6 +99,7 @@ class ParentLinkController extends Controller
                 ->where('student_id', $data['student_id'])->lockForUpdate()->findOrFail($data['parent_id']);
             $parent->user_id = $request->user()->id;
             $parent->saveOrFail();
+            app(ParentRoleAssigner::class)->assign($request->user());
 
             return $parent;
         });

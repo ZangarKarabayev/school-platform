@@ -6,9 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Access\Enums\RoleCode;
 use App\Modules\Access\Models\Role;
-use App\Modules\Organizations\Models\District;
-use App\Modules\Organizations\Models\Region;
-use App\Modules\Organizations\Models\School;
 use App\Modules\Identity\Application\Actions\StartEdsLoginAction;
 use App\Modules\Identity\Application\Actions\ValidateEdsChallengeAction;
 use App\Modules\Identity\Application\DTO\EdsChallengeData;
@@ -16,6 +13,9 @@ use App\Modules\Identity\Application\DTO\VerifyEdsData;
 use App\Modules\Identity\Enums\AuthIdentityType;
 use App\Modules\Identity\Models\AuthIdentity;
 use App\Modules\Identity\Models\EdsChallenge;
+use App\Modules\Organizations\Models\District;
+use App\Modules\Organizations\Models\Region;
+use App\Modules\Organizations\Models\School;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -542,12 +542,12 @@ class WebAuthController extends Controller
     {
         return array_values(array_filter(
             array_column(RoleCode::cases(), 'value'),
-            fn (string $code): bool => $code !== RoleCode::SuperAdmin->value,
+            fn (string $code): bool => ! in_array($code, [RoleCode::SuperAdmin->value, RoleCode::Parent->value], true),
         ));
     }
 
     /**
-     * @param array<string, mixed> $data
+     * @param  array<string, mixed>  $data
      */
     private function resolveRegistrationSchoolId(array $data): ?int
     {
@@ -562,7 +562,7 @@ class WebAuthController extends Controller
     }
 
     /**
-     * @param array<string, mixed> $data
+     * @param  array<string, mixed>  $data
      */
     private function resolveRegistrationDistrictId(array $data): ?int
     {
@@ -572,7 +572,7 @@ class WebAuthController extends Controller
     }
 
     /**
-     * @param array<string, mixed> $data
+     * @param  array<string, mixed>  $data
      */
     private function resolveRegistrationRegionId(array $data): ?int
     {

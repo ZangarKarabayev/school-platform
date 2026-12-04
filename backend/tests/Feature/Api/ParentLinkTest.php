@@ -4,6 +4,7 @@ namespace Tests\Feature\Api;
 
 use App\Models\Student;
 use App\Models\User;
+use App\Modules\Access\Models\Role;
 use App\Modules\Identity\Application\Actions\IssueApiTokenAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -55,7 +56,8 @@ class ParentLinkTest extends TestCase
 
     public function test_parent_token_cannot_access_staff_student_endpoints(): void
     {
-        $this->login();
+        $user = $this->login();
+        $user->roles()->attach(Role::query()->where('code', 'parent')->firstOrFail());
         $student = Student::query()->create(['first_name' => 'Other child']);
         foreach ([
             '/students', '/students/'.$student->id, '/students/options',
@@ -110,6 +112,8 @@ class ParentLinkTest extends TestCase
     public function test_verified_parent_can_check_and_link_multiple_children_idempotently(): void
     {
         $user = $this->login();
+        $teacher = Role::query()->create(['code' => 'teacher', 'name' => 'Teacher']);
+        $user->roles()->attach($teacher);
         $studentsAndParents = [];
         foreach (['160101500001', '170101500001'] as $iin) {
             $student = Student::query()->create(['iin' => $iin, 'first_name' => 'Child']);
@@ -129,6 +133,44 @@ class ParentLinkTest extends TestCase
             $this->assertDatabaseHas('parents', ['id' => $parent->id, 'user_id' => $user->id, 'student_id' => $student->id]);
         }
         $this->assertDatabaseCount('parents', 2);
+        $this->assertEqualsCanonicalizing(['parent', 'teacher'], $user->fresh()->roles->pluck('code')->all());
+        $this->assertSame(0, Role::query()->where('code', 'parent')->firstOrFail()->permissions()->count());
+    }
+
+    public function test_otp_assigns_parent_role_only_for_eligible_active_child_contacts(): void
+    {
+        foreach (['eligible', 'archived', 'foreign', 'missing'] as $index => $kind) {
+            $phone = '+7700123456'.$index;
+            if ($kind !== 'missing') {
+                $student = Student::query()->create(['first_name' => 'Child']);
+                $contact = $student->parents()->create(['phone' => $phone]);
+                if ($kind === 'archived') {
+                    $student->delete();
+                } elseif ($kind === 'foreign') {
+                    $contact->user_id = User::factory()->create()->id;
+                    $contact->save();
+                }
+            }
+            $otp = $this->postJson('/api/mobile/v1/auth/phone/request-otp', ['phone' => $phone])->assertAccepted();
+            $response = $this->postJson('/api/mobile/v1/auth/phone/verify-otp', [
+                'phone' => $phone, 'code' => $otp->json('debug_code'),
+            ])->assertOk();
+            $response->assertJsonPath('user.roles', $kind === 'eligible' ? ['parent'] : []);
+            $response->assertJsonPath('user.permissions', []);
+        }
+    }
+
+    public function test_migration_assigns_parent_role_to_existing_linked_accounts_idempotently(): void
+    {
+        $user = User::factory()->create();
+        $student = Student::query()->create(['first_name' => 'Child']);
+        $contact = $student->parents()->create(['phone' => $user->phone]);
+        $contact->user_id = $user->id;
+        $contact->save();
+        $migration = require database_path('migrations/2026_12_03_120000_add_parent_role.php');
+        $migration->up();
+        $migration->up();
+        $this->assertSame(['parent'], $user->fresh()->roles->pluck('code')->all());
     }
 
     public function test_foreign_contacts_wrong_pairs_and_archived_children_are_not_exposed_or_linked(): void

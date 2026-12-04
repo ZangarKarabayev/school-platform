@@ -86,6 +86,7 @@ return [
         'blocked' => 'Бұғатталған',
     ],
     'roles' => [
+        'parent' => 'Ата-ана',
         'teacher' => 'Мұғалім',
         'director' => 'Директор',
         'district_operator' => 'Аудан бойынша жауапты',

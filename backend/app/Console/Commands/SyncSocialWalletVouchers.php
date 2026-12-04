@@ -50,7 +50,7 @@ class SyncSocialWalletVouchers extends Command
                 $result = $socialWalletService->syncActiveVouchersForSchool($school, $filters);
 
                 $this->info(sprintf(
-                    'School #%d [%s]: total=%d, matched=%d, created=%d, updated=%d, unmatched=%d',
+                    'School #%d [%s]: total=%d, matched=%d, created=%d, updated=%d, unmatched=%d, reset=%d',
                     $school->id,
                     $school->bin,
                     $result['total'],
@@ -58,6 +58,7 @@ class SyncSocialWalletVouchers extends Command
                     $result['created'],
                     $result['updated'],
                     $result['unmatched'],
+                    $result['reset'],
                 ));
             } catch (\Throwable $exception) {
                 $hasErrors = true;

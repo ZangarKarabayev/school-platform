@@ -3,6 +3,7 @@
         $roleCodes = $user->roles->pluck('code')->values()->all();
         $canManageMenu = in_array('super_admin', $roleCodes, true) || in_array('support_admin', $roleCodes, true);
         $roleLabels = [
+            'parent' => __('admin.roles.parent'),
             'super_admin' => 'Супер администратор',
             'support_admin' => 'Техподдержка',
             'region_operator' => 'Ответственный по области',
@@ -21,6 +22,7 @@
             'teacher',
             'library',
             'kitchen',
+            'parent',
         ];
         $primaryRoleCode = collect($rolePriority)->first(fn(string $code): bool => in_array($code, $roleCodes, true));
         $profileSubtitle =

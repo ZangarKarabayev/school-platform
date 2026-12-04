@@ -157,6 +157,69 @@ class SocialWalletServiceTest extends TestCase
         );
     }
 
+    public function test_absent_iins_are_reset_to_paid_except_susn_and_other_schools(): void
+    {
+        config()->set('services.social_wallet.base_url', 'https://wallet.test');
+        config()->set('services.social_wallet.username', 'demo');
+        config()->set('services.social_wallet.password', 'secret');
+        $school = $this->makeSchool();
+        $students = [];
+        foreach (['voucher', 'susn', 'paid', null] as $index => $type) {
+            $student = Student::query()->create([
+                'school_id' => $school->id, 'first_name' => 'Test', 'last_name' => 'Student',
+                'iin' => '12345678901'.$index,
+            ]);
+            if ($type !== null) {
+                $student->mealBenefits()->create(['type' => $type]);
+            }
+            $students[] = $student;
+        }
+        $otherStudent = Student::query()->create([
+            'first_name' => 'Other', 'last_name' => 'School', 'iin' => '999999999999',
+        ]);
+        $otherStudent->mealBenefits()->create(['type' => 'voucher']);
+        Http::fake(['*' => Http::response(['content' => [], 'last' => true])]);
+        $service = app(SocialWalletService::class);
+
+        // An empty filtered list must not revoke vouchers outside the filter.
+        $this->assertSame(0, $service->syncActiveVouchersForSchool($school, ['gradeFrom' => 5])['reset']);
+        $this->assertSame('voucher', $students[0]->fresh()->latestMealBenefit->type);
+
+        $this->assertSame(2, $service->syncActiveVouchersForSchool($school)['reset']);
+        foreach (['paid', 'susn', 'paid', 'paid'] as $index => $expected) {
+            $this->assertSame($expected, $students[$index]->fresh()->latestMealBenefit->type);
+        }
+        $this->assertSame(2, $students[0]->mealBenefits()->count());
+        $this->assertSame('voucher', $otherStudent->fresh()->latestMealBenefit->type);
+        $this->assertSame(0, $service->syncActiveVouchersForSchool($school)['reset']);
+    }
+
+    public function test_school_bulk_action_syncs_selected_schools_and_hides_delete(): void
+    {
+        $permission = \App\Modules\Access\Models\Permission::query()->create([
+            'code' => 'filament.access', 'name' => 'Filament access', 'group' => 'admin',
+        ]);
+        $role = \App\Modules\Access\Models\Role::query()->create([
+            'code' => 'support_admin', 'name' => 'Support Admin', 'is_system' => true,
+        ]);
+        $role->permissions()->attach($permission->id);
+        $user = \App\Models\User::factory()->create();
+        $user->roles()->attach($role->id);
+        $this->actingAs($user);
+        $school = $this->makeSchool();
+        $this->mock(SocialWalletService::class, function ($mock) use ($school): void {
+            $mock->shouldReceive('syncActiveVouchersForSchool')->once()
+                ->with(\Mockery::on(fn ($record) => $record->is($school)))
+                ->andReturn(['created' => 2, 'updated' => 3, 'reset' => 1]);
+        });
+
+        \Livewire\Livewire::test(\App\Filament\Resources\Schools\Pages\ListSchools::class)
+            ->assertTableBulkActionDoesNotExist('delete')
+            ->callTableBulkAction('syncMealVouchers', [$school])
+            ->assertHasNoActionErrors()
+            ->assertNotified(__('social_wallet.sync_finished'));
+    }
+
     private function makeSchool(): School
     {
         $region = Region::query()->create([

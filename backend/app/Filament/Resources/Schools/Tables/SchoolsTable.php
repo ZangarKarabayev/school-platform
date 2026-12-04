@@ -3,15 +3,17 @@
 namespace App\Filament\Resources\Schools\Tables;
 
 use App\Jobs\SyncFaceIdStudentsJob;
+use App\Services\SocialWallet\SocialWalletService;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
-use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Collection;
 
 class SchoolsTable
 {
@@ -108,7 +110,44 @@ class SchoolsTable
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    BulkAction::make('syncMealVouchers')
+                        ->label(__('social_wallet.sync_action'))
+                        ->icon('heroicon-o-arrow-path')
+                        ->requiresConfirmation()
+                        ->modalDescription(__('social_wallet.sync_description'))
+                        ->deselectRecordsAfterCompletion()
+                        ->action(function (Collection $records): void {
+                            $service = app(SocialWalletService::class);
+                            $completed = 0;
+                            $failed = 0;
+                            $created = 0;
+                            $updated = 0;
+                            $reset = 0;
+
+                            foreach ($records as $school) {
+                                try {
+                                    $result = $service->syncActiveVouchersForSchool($school);
+                                    $completed++;
+                                    $created += $result['created'];
+                                    $updated += $result['updated'];
+                                    $reset += $result['reset'];
+                                } catch (\Throwable $exception) {
+                                    report($exception);
+                                    $failed++;
+                                    Notification::make()
+                                        ->title(__('social_wallet.sync_failed'))
+                                        ->body($school->display_name.' ('.$school->bin.')')
+                                        ->danger()
+                                        ->send();
+                                }
+                            }
+
+                            Notification::make()
+                                ->title(__('social_wallet.sync_finished'))
+                                ->body(__('social_wallet.sync_result', compact('completed', 'failed', 'created', 'updated', 'reset')))
+                                ->status($failed > 0 ? 'warning' : 'success')
+                                ->send();
+                        }),
                 ]),
             ]);
     }

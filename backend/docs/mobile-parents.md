@@ -1,5 +1,17 @@
 # Parent mobile linking
 
+System role: `parent` (Родитель / Ата-ана), without staff permissions.
+Phone OTP verification assigns this role when an active child has a contact with
+the account phone that is unclaimed or already linked to the account. Successful
+child linking also assigns it, preserving all existing roles. Auth responses expose
+it in `user.roles`. The role alone does not grant access to a child: existing phone
+verification and explicit linking checks still apply. Parent registration uses the
+mobile OTP flow, not the staff web registration form.
+
+Deploy: run `php artisan migrate --force`. Migration
+`2026_12_03_120000_add_parent_role` creates the role and assigns it to accounts
+already referenced by `parents.user_id`. SMS delivery still requires a provider.
+
 All protected endpoints below require `Authorization: Bearer <token>` and `Accept: application/json`.
 Sign in and verify the account phone through the existing phone OTP flow first.
 Endpoints are limited to 30 requests per minute.

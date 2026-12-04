@@ -12,6 +12,7 @@ class RolePermissionSeeder extends Seeder
     public function run(): void
     {
         $roles = [
+            RoleCode::Parent->value => 'Родитель',
             RoleCode::Teacher->value => 'Учитель',
             RoleCode::Director->value => 'Директор',
             RoleCode::Kitchen->value => 'Столовая',
@@ -46,6 +47,7 @@ class RolePermissionSeeder extends Seeder
         }
 
         $rolePermissions = [
+            RoleCode::Parent->value => [],
             RoleCode::Teacher->value => ['students.manage'],
             RoleCode::Director->value => ['schools.view', 'reports.school.view'],
             RoleCode::Kitchen->value => ['schools.view'],

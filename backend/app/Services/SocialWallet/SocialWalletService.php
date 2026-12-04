@@ -19,7 +19,7 @@ class SocialWalletService
     ) {}
 
     /**
-     * @return array{school_id:int,total:int,matched:int,created:int,updated:int,unmatched:int}
+     * @return array{school_id:int,total:int,matched:int,created:int,updated:int,unmatched:int,reset:int}
      */
     public function syncActiveVouchersForSchool(School $school, array $filters = []): array
     {
@@ -72,12 +72,36 @@ class SocialWalletService
             $created++;
         }
 
+        $reset = 0;
+        // A filtered response cannot establish that a school's voucher is inactive.
+        $isFullSchoolSync = (int) ($filters['page'] ?? 0) === 0;
+        foreach (['gradeFrom', 'gradeTo', 'fromPeriod', 'toPeriod'] as $filter) {
+            if (isset($filters[$filter]) && $filters[$filter] !== '') {
+                $isFullSchoolSync = false;
+            }
+        }
+
+        if ($isFullSchoolSync) {
+            $school->students()->with('latestMealBenefit')->chunkById(500, function ($students) use ($vouchers, &$reset): void {
+                foreach ($students as $student) {
+                    if ($vouchers->has((string) $student->iin)
+                        || in_array($student->latestMealBenefit?->type, ['susn', 'paid'], true)) {
+                        continue;
+                    }
+
+                    $student->mealBenefits()->create(['type' => 'paid']);
+                    $reset++;
+                }
+            });
+        }
+
         $result = [
             'school_id' => $school->id,
             'total' => $uniqueIins->count(),
             'matched' => $students->count(),
             'created' => $created,
             'updated' => $updated,
+            'reset' => $reset,
             'unmatched' => $uniqueIins->count() - $students->count(),
         ];
 
@@ -167,6 +191,9 @@ class SocialWalletService
             }
 
             $payload = $response->json();
+            if (! is_array($payload) || ! is_array($payload['content'] ?? null)) {
+                throw new RuntimeException('Social wallet voucher response is missing a valid content list.');
+            }
             $content = collect($payload['content'] ?? [])
                 ->map(fn (mixed $voucher): array => is_array($voucher) ? $voucher : ['iin' => $voucher])
                 ->filter(fn (array $voucher): bool => is_string($voucher['iin'] ?? null) || is_numeric($voucher['iin'] ?? null))

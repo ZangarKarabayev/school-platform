@@ -44,7 +44,7 @@ class StudentResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with('latestMealBenefit');
+        return parent::getEloquentQuery()->withTrashed()->with('latestMealBenefit');
     }
 
     public static function getRelations(): array

@@ -3,6 +3,7 @@
 namespace App\Modules\Identity\Application\Actions;
 
 use App\Models\User;
+use App\Modules\Access\Application\Services\ParentRoleAssigner;
 use App\Modules\Identity\Application\DTO\VerifyPhoneOtpData;
 use App\Modules\Identity\Enums\AuthIdentityType;
 use App\Modules\Identity\Models\AuthIdentity;
@@ -13,6 +14,7 @@ class VerifyPhoneOtpAction
     public function __construct(
         private readonly ValidatePhoneOtpAction $validatePhoneOtpAction,
         private readonly IssueApiTokenAction $issueApiTokenAction,
+        private readonly ParentRoleAssigner $parentRoleAssigner,
     ) {}
 
     public function execute(VerifyPhoneOtpData $data): array
@@ -41,6 +43,7 @@ class VerifyPhoneOtpAction
             );
 
             $otp->forceFill(['used_at' => now()])->save();
+            $this->parentRoleAssigner->assign($user);
             $user->forceFill(['last_login_at' => now()])->save();
 
             return [

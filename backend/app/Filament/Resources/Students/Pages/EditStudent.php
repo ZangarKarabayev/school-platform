@@ -7,9 +7,10 @@ use App\Models\AcademicClass;
 use App\Models\Student;
 use App\Modules\Organizations\Models\School;
 use App\Rules\ValidSchoolYear;
+use App\Services\Students\StudentPermanentDeletionService;
 use App\Services\Students\StudentTransferService;
 use Filament\Actions\Action;
-use Filament\Actions\DeleteAction;
+use Filament\Actions\ForceDeleteAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -59,7 +60,10 @@ class EditStudent extends EditRecord
                     $this->refreshFormData(['school_id', 'classroom_id', 'school_year']);
                     Notification::make()->title(__('school_transfers.completed'))->success()->send();
                 }),
-            DeleteAction::make(),
+            ForceDeleteAction::make()
+                ->visible(true)
+                ->modalDescription('Ученик будет удалён навсегда вместе со всеми заказами и событиями. Восстановление невозможно.')
+                ->using(fn (Student $record): bool => app(StudentPermanentDeletionService::class)->delete($record)),
         ];
     }
 

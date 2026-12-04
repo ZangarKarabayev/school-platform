@@ -2,15 +2,16 @@
 
 namespace App\Filament\Resources\Students\Tables;
 
-use App\Models\MealBenefit;
+use App\Models\Student;
+use App\Services\Students\StudentPermanentDeletionService;
 use Filament\Actions\BulkActionGroup;
-use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
-use Illuminate\Database\Eloquent\Builder;
+use Filament\Actions\ForceDeleteBulkAction;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class StudentsTable
 {
@@ -24,6 +25,11 @@ class StudentsTable
                     ->circular(),
                 TextColumn::make('full_name')->label(__('admin.labels.full_name'))->searchable(['last_name', 'first_name', 'middle_name']),
                 TextColumn::make('iin')->label(__('admin.labels.iin'))->searchable(),
+                TextColumn::make('deleted_at')
+                    ->label('Удаление')
+                    ->badge()
+                    ->formatStateUsing(fn (): string => 'Удалён')
+                    ->color('danger'),
                 TextColumn::make('classroom.full_name')->label(__('admin.labels.class_full_name'))->sortable(),
                 TextColumn::make('school.name_ru')
                     ->label(__('admin.labels.organization'))
@@ -50,9 +56,9 @@ class StudentsTable
                             return '-';
                         }
 
-                        $label = __('admin.meal_benefit_types.' . $state);
+                        $label = __('admin.meal_benefit_types.'.$state);
 
-                        return $label !== 'admin.meal_benefit_types.' . $state
+                        return $label !== 'admin.meal_benefit_types.'.$state
                             ? $label
                             : str_replace('_', ' ', ucfirst($state));
                     }),
@@ -103,7 +109,12 @@ class StudentsTable
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    ForceDeleteBulkAction::make()
+                        ->hidden(false)
+                        ->modalDescription('Ученики будут удалены навсегда вместе со всеми заказами и событиями. Восстановление невозможно.')
+                        ->using(function ($records): void {
+                            $records->each(fn (Student $student) => app(StudentPermanentDeletionService::class)->delete($student));
+                        }),
                 ]),
             ]);
     }
