@@ -2,6 +2,8 @@
 
 namespace App\Services\Mqtt;
 
+use App\Models\Student;
+use App\Services\Students\StudentPhotoSyncService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -112,7 +114,7 @@ class MqttService
         $mqtt->disconnect();
     }
 
-    public function sendEditPersonFromVendorSpec(array $info, string $terminalId): string
+    public function sendEditPersonFromVendorSpec(array $info, string $terminalId, ?Student $student = null): string
     {
         if (isset($info['pic'])) {
             $binary = base64_decode((string) $info['pic'], true);
@@ -141,25 +143,41 @@ class MqttService
             throw new \RuntimeException('Terminal command exceeds the 1M packet limit.');
         }
 
-        $mqtt = $this->connect('edit_person');
+        $student ??= isset($info['pic'], $info['customId'])
+            ? Student::find($info['customId']) : null;
+        $tracker = app(StudentPhotoSyncService::class);
+        $sync = $student && filled($student->photo) && isset($info['pic'])
+            ? $tracker->prepare($student, $terminalId, $messageId) : null;
 
-        Log::info('FACEID MQTT REQUEST', [
-            'payload_bytes' => strlen($json),
-            'photo_base64_bytes' => strlen($info['pic'] ?? ''),
-            'terminal_id' => $terminalId,
-            'topic' => "mqtt/face/{$terminalId}",
-            'message_id' => $messageId,
-            'custom_id' => $info['customId'] ?? null,
-            'operator' => 'EditPerson',
-        ]);
+        try {
+            $mqtt = $this->connect('edit_person');
 
-        $mqtt->publish(
-            "mqtt/face/{$terminalId}",
-            $json,
-            1
-        );
+            Log::info('FACEID MQTT REQUEST', [
+                'payload_bytes' => strlen($json),
+                'photo_base64_bytes' => strlen($info['pic'] ?? ''),
+                'terminal_id' => $terminalId,
+                'topic' => "mqtt/face/{$terminalId}",
+                'message_id' => $messageId,
+                'custom_id' => $info['customId'] ?? null,
+                'operator' => 'EditPerson',
+            ]);
 
-        $mqtt->disconnect();
+            $mqtt->publish(
+                "mqtt/face/{$terminalId}",
+                $json,
+                1
+            );
+
+            if ($sync) {
+                $tracker->sent($sync);
+            }
+            $mqtt->disconnect();
+        } catch (\Throwable $exception) {
+            if ($sync) {
+                $tracker->failed($sync, $exception->getMessage());
+            }
+            throw $exception;
+        }
 
         return $messageId;
     }

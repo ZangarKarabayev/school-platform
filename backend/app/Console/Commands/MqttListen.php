@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Student;
 use App\Models\Terminal;
 use App\Services\Mqtt\MqttService;
+use App\Services\Students\StudentPhotoSyncService;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
@@ -90,21 +91,15 @@ class MqttListen extends Command
                 'raw' => $raw,
             ]);
 
+            $photoSync = app(StudentPhotoSyncService::class)->acknowledge((string) $terminalId, $data);
+
             if ($operator === 'EditPerson-Ack' && $code === '200' && $result === 'ok' && $customId) {
                 Cache::forget("faceid:retry:{$terminalId}:{$customId}");
-
-                $student = $this->resolveStudentForTerminalCustomId((string) $terminalId, (string) $customId);
-
-                if ($student) {
-                    $student->forceFill([
-                        'photo_synced_at' => now(),
-                    ])->save();
-                }
 
                 Log::channel('faceid')->info('TERMINAL ACK APPLIED', [
                     'terminal_id' => $terminalId,
                     'custom_id' => $customId,
-                    'student_id' => $student?->id,
+                    'student_id' => $photoSync?->student_id,
                     'message_id' => $messageId,
                 ]);
 
@@ -186,7 +181,7 @@ class MqttListen extends Command
                 ];
 
                 try {
-                    $resendMessageId = app(MqttService::class)->sendEditPersonFromVendorSpec($info, (string) $terminalId);
+                    $resendMessageId = app(MqttService::class)->sendEditPersonFromVendorSpec($info, (string) $terminalId, $student);
                 } catch (\RuntimeException $exception) {
                     Log::channel('faceid')->error('FACEID RETRY PHOTO SEND FAILED', [
                         'terminal_id' => $terminalId,

@@ -10,7 +10,6 @@ use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
@@ -94,9 +93,13 @@ class SyncFaceIdStudentsJob implements ShouldBeUnique, ShouldQueue
             ->where('school_id', $school->id)
             ->whereNotNull('classroom_id')
             ->whereNotNull('photo')
-            ->where(function (Builder $query): void {
-                $query->whereNull('photo_synced_at')
-                    ->orWhereColumn('photo_updated_at', '>', 'photo_synced_at');
+            ->whereNotExists(function ($query) use ($terminalId): void {
+                $query->selectRaw('1')->from('student_photo_syncs')
+                    ->whereColumn('student_photo_syncs.student_id', 'students.id')
+                    ->where('terminal_device_id', $terminalId)
+                    ->where('student_photo_syncs.status', 'accepted')
+                    ->whereColumn('student_photo_syncs.photo_path', 'students.photo')
+                    ->whereRaw('(student_photo_syncs.photo_updated_at = students.photo_updated_at OR (student_photo_syncs.photo_updated_at IS NULL AND students.photo_updated_at IS NULL))');
             })
             ->orderBy('id')
             ->chunk(200, function ($students) use ($mqttService, $terminalId, $school, $delayMicros, &$sentCount): void {
@@ -148,7 +151,7 @@ class SyncFaceIdStudentsJob implements ShouldBeUnique, ShouldQueue
                     $requestTopic = "mqtt/face/{$terminalId}";
                     $ackTopic = "{$requestTopic}/Ack";
                     try {
-                        $messageId = $mqttService->sendEditPersonFromVendorSpec($info, $terminalId);
+                        $messageId = $mqttService->sendEditPersonFromVendorSpec($info, $terminalId, $student);
                     } catch (\RuntimeException $exception) {
                         Log::channel('faceid')->error('FACEID SYNC STUDENT FAILED', [
                             'school_id' => $school->id,
