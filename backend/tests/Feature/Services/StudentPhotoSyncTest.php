@@ -168,6 +168,8 @@ class StudentPhotoSyncTest extends TestCase
 
     public function test_page_includes_september_first_and_excludes_older_or_undated_photos(): void
     {
+        $school = $this->school();
+        Terminal::create(['school_id' => $school->id, 'device_id' => 123]);
         $old = Student::create(['first_name' => 'Old', 'photo' => 'old.jpg']);
         $old->forceFill(['photo_updated_at' => '2026-08-31 23:59:59'])->save();
         $boundary = Student::create(['first_name' => 'September', 'photo' => 'september.jpg']);
@@ -175,6 +177,7 @@ class StudentPhotoSyncTest extends TestCase
         $current = $this->student();
         $undated = Student::create(['first_name' => 'Undated', 'photo' => 'undated.jpg']);
         $undated->forceFill(['photo_updated_at' => null])->save();
+        Student::query()->update(['school_id' => $school->id]);
 
         $ids = StudentPhotoStatusResource::getEloquentQuery()->pluck('students.id')->all();
         $this->assertEqualsCanonicalizing([$boundary->id, $current->id], $ids);
@@ -245,14 +248,21 @@ class StudentPhotoSyncTest extends TestCase
             }
         }
         Student::create(['first_name' => 'NoTerminalStudent', 'photo' => 'other.jpg']);
+        $schoolWithoutTerminal = School::create(['district_id' => $school->district_id, 'name_ru' => 'No terminal', 'code' => 'no-terminal']);
+        Student::create(['first_name' => 'SchoolWithoutTerminalStudent', 'school_id' => $schoolWithoutTerminal->id, 'photo' => 'other.jpg']);
+        $deleted = Student::create(['first_name' => 'DeletedStudent', 'school_id' => $school->id, 'photo' => 'deleted.jpg']);
+        $deleted->delete();
 
         $page = Livewire::test(ListStudentPhotoStatuses::class)
+            ->assertDontSee('NoTerminalStudent')
+            ->assertDontSee('SchoolWithoutTerminalStudent')
+            ->assertDontSee('DeletedStudent')
             ->assertSee(__('photo_sync.progress.title'))
             ->assertSee('role="progressbar"', escape: false);
         $progress = $page->instance()->getPhotoSyncProgress();
-        $this->assertSame(9, $progress['total']);
-        $this->assertSame(['not_sent' => 6, 'sent' => 1, 'accepted' => 1, 'rejected' => 1, 'no_photo' => 0], $progress['counts']);
-        $this->assertSame(33.3, $progress['dispatch_percent']);
+        $this->assertSame(8, $progress['total']);
+        $this->assertSame(['not_sent' => 5, 'sent' => 1, 'accepted' => 1, 'rejected' => 1, 'no_photo' => 0], $progress['counts']);
+        $this->assertSame(37.5, $progress['dispatch_percent']);
 
         $page->filterTable('school', $school->id);
         $this->assertSame(8, $page->instance()->getPhotoSyncProgress()['total']);

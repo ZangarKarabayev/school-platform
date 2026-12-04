@@ -27,7 +27,7 @@ class StudentPhotoStatusResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        $query = parent::getEloquentQuery()->withTrashed()
+        $query = parent::getEloquentQuery()->whereHas('school')
             ->where('students.photo_updated_at', '>=', StudentPhotoSync::PHOTO_UPDATES_FROM);
         // Device IDs are bigint in terminals and strings in the delivery journal.
         // Cast the terminal side so PostgreSQL can compare them and the journal index stays usable.
@@ -35,7 +35,7 @@ class StudentPhotoStatusResource extends Resource
             ? 'CHAR(64)' : 'VARCHAR(64)';
 
         return $query
-            ->leftJoin('terminals', 'terminals.school_id', '=', 'students.school_id')
+            ->join('terminals', 'terminals.school_id', '=', 'students.school_id')
             ->leftJoin('student_photo_syncs as photo_sync', 'photo_sync.id', '=', DB::raw('(SELECT MAX(attempt.id) FROM student_photo_syncs AS attempt
                 WHERE attempt.student_id = students.id AND attempt.terminal_device_id = CAST(terminals.device_id AS '.$deviceIdType.')
                 AND attempt.photo_path = students.photo
@@ -51,8 +51,7 @@ class StudentPhotoStatusResource extends Resource
     {
         return $table->columns([
             TextColumn::make('full_name')->label(__('admin.labels.student'))
-                ->searchable(query: fn (Builder $query, string $search) => $query->searchDirectory($search))
-                ->description(fn (Student $record) => $record->trashed() ? __('photo_sync.deleted') : null),
+                ->searchable(query: fn (Builder $query, string $search) => $query->searchDirectory($search)),
             TextColumn::make('iin')->label(__('admin.labels.iin')),
             TextColumn::make('school.display_name')->label(__('admin.labels.organization'))
                 ->wrap()
