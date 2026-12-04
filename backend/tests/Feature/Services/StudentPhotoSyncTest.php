@@ -140,7 +140,12 @@ class StudentPhotoSyncTest extends TestCase
         $tracker->sent($sync);
         $tracker->acknowledge('123', $this->ack('current'));
 
+        // Non-numeric journal IDs must not break comparison with numeric terminal IDs.
+        $unknownDevice = $tracker->prepare($student, 'unknown-device', 'unknown-device-message');
+        $tracker->sent($unknownDevice);
+
         $rows = StudentPhotoStatusResource::getEloquentQuery()->orderBy('terminals.device_id')->get();
+        $this->assertSame(3, StudentPhotoStatusResource::getEloquentQuery()->count());
         $this->assertCount(3, $rows);
         $this->assertSame('no_photo', $rows->firstWhere('id', $withoutPhoto->id)->sync_status);
         $studentRows = $rows->where('id', $student->id)->values();

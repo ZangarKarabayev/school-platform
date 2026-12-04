@@ -26,10 +26,16 @@ class StudentPhotoStatusResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->withTrashed()
+        $query = parent::getEloquentQuery()->withTrashed();
+        // Device IDs are bigint in terminals and strings in the delivery journal.
+        // Cast the terminal side so PostgreSQL can compare them and the journal index stays usable.
+        $deviceIdType = in_array($query->getConnection()->getDriverName(), ['mysql', 'mariadb'], true)
+            ? 'CHAR(64)' : 'VARCHAR(64)';
+
+        return $query
             ->leftJoin('terminals', 'terminals.school_id', '=', 'students.school_id')
             ->leftJoin('student_photo_syncs as photo_sync', 'photo_sync.id', '=', DB::raw('(SELECT MAX(attempt.id) FROM student_photo_syncs AS attempt
-                WHERE attempt.student_id = students.id AND attempt.terminal_device_id = terminals.device_id
+                WHERE attempt.student_id = students.id AND attempt.terminal_device_id = CAST(terminals.device_id AS '.$deviceIdType.')
                 AND attempt.photo_path = students.photo
                 AND (attempt.photo_updated_at = students.photo_updated_at OR (attempt.photo_updated_at IS NULL AND students.photo_updated_at IS NULL)))'))
             ->select('students.*', 'terminals.device_id as terminal_device_id',
