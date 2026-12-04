@@ -53,7 +53,11 @@ class StudentPhotoStatusResource extends Resource
                 ->searchable(query: fn (Builder $query, string $search) => $query->searchDirectory($search))
                 ->description(fn (Student $record) => $record->trashed() ? __('photo_sync.deleted') : null),
             TextColumn::make('iin')->label(__('admin.labels.iin')),
-            TextColumn::make('school.display_name')->label(__('admin.labels.organization')),
+            TextColumn::make('school.display_name')->label(__('admin.labels.organization'))
+                ->wrap()
+                ->grow(false)
+                ->extraAttributes(['style' => 'width: 280px; max-width: 280px; white-space: normal; overflow-wrap: anywhere;'])
+                ->tooltip(fn (Student $record): ?string => $record->school?->display_name),
             TextColumn::make('classroom.full_name')->label(__('admin.labels.class_full_name')),
             ImageColumn::make('photo')->label(__('photo_sync.photo'))->disk('public')->circular(),
             TextColumn::make('photo_updated_at')->label(__('photo_sync.updated_at'))->dateTime('d.m.Y H:i:s')->sortable(),
