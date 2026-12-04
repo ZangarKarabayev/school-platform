@@ -30,7 +30,7 @@ class StudentPhotoSyncTest extends TestCase
     {
         parent::setUp();
         Storage::fake('public');
-        $this->travelTo(now()->startOfSecond());
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-04 12:00:00'));
     }
 
     private function student(): Student
@@ -145,24 +145,38 @@ class StudentPhotoSyncTest extends TestCase
         $tracker->sent($unknownDevice);
 
         $rows = StudentPhotoStatusResource::getEloquentQuery()->orderBy('terminals.device_id')->get();
-        $this->assertSame(3, StudentPhotoStatusResource::getEloquentQuery()->count());
-        $this->assertCount(3, $rows);
-        $this->assertSame('no_photo', $rows->firstWhere('id', $withoutPhoto->id)->sync_status);
+        $this->assertSame(2, StudentPhotoStatusResource::getEloquentQuery()->count());
+        $this->assertCount(2, $rows);
+        $this->assertNull($rows->firstWhere('id', $withoutPhoto->id));
         $studentRows = $rows->where('id', $student->id)->values();
         $this->assertSame(['accepted', 'not_sent'], $studentRows->pluck('sync_status')->all());
 
         Livewire::test(ListStudentPhotoStatuses::class)
-            ->assertSee('PhotoStudent')->assertSee('NoPhoto')
+            ->assertSee('PhotoStudent')->assertDontSee('NoPhoto')
             ->assertSee(__('photo_sync.statuses.accepted'))
             ->filterTable('status', 'accepted')
             ->assertSee('PhotoStudent')->assertDontSee('NoPhoto')
             ->resetTableFilters()->filterTable('terminal', '456')
             ->assertSee(__('photo_sync.statuses.not_sent'))->assertDontSee('NoPhoto')
             ->resetTableFilters()->searchTable('NoPhoto')
-            ->assertSee('NoPhoto')->assertDontSee('PhotoStudent');
+            ->assertDontSee('PhotoStudent');
 
         $student->forceDelete();
         $this->assertSame(0, StudentPhotoSync::where('student_id', $student->id)->count());
+    }
+
+    public function test_page_includes_september_first_and_excludes_older_or_undated_photos(): void
+    {
+        $old = Student::create(['first_name' => 'Old', 'photo' => 'old.jpg']);
+        $old->forceFill(['photo_updated_at' => '2026-08-31 23:59:59'])->save();
+        $boundary = Student::create(['first_name' => 'September', 'photo' => 'september.jpg']);
+        $boundary->forceFill(['photo_updated_at' => '2026-09-01 00:00:00'])->save();
+        $current = $this->student();
+        $undated = Student::create(['first_name' => 'Undated', 'photo' => 'undated.jpg']);
+        $undated->forceFill(['photo_updated_at' => null])->save();
+
+        $ids = StudentPhotoStatusResource::getEloquentQuery()->pluck('students.id')->all();
+        $this->assertEqualsCanonicalizing([$boundary->id, $current->id], $ids);
     }
 
     public function test_job_checks_acceptance_for_the_target_terminal_and_current_photo(): void
