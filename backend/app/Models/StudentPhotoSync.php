@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class StudentPhotoSync extends Model
 {
+    public const PHOTO_UPDATES_FROM = '2026-09-01 00:00:00';
+
     protected $guarded = [];
 
     protected function casts(): array

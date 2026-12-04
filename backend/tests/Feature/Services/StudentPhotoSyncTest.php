@@ -184,6 +184,10 @@ class StudentPhotoSyncTest extends TestCase
         config(['mqtt.server_ip' => '127.0.0.1']);
         $school = $this->school();
         $classroom = AcademicClass::create(['grade' => 1, 'letter' => 'A']);
+        $older = Student::create(['first_name' => 'BeforeSeptember', 'photo' => 'photos/august.jpg',
+            'school_id' => $school->id, 'classroom_id' => $classroom->id]);
+        $older->forceFill(['photo_updated_at' => '2026-08-31 23:59:59'])->save();
+        Storage::disk('public')->put($older->photo, 'old-photo-content');
         $student = $this->student();
         $student->update(['school_id' => $school->id, 'classroom_id' => $classroom->id]);
         Storage::disk('public')->put($student->photo, 'photo-content');

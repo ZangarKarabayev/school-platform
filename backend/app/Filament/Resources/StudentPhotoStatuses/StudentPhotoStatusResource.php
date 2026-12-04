@@ -4,6 +4,7 @@ namespace App\Filament\Resources\StudentPhotoStatuses;
 
 use App\Filament\Resources\StudentPhotoStatuses\Pages\ListStudentPhotoStatuses;
 use App\Models\Student;
+use App\Models\StudentPhotoSync;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Tables\Columns\ImageColumn;
@@ -27,7 +28,7 @@ class StudentPhotoStatusResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         $query = parent::getEloquentQuery()->withTrashed()
-            ->where('students.photo_updated_at', '>=', '2026-09-01 00:00:00');
+            ->where('students.photo_updated_at', '>=', StudentPhotoSync::PHOTO_UPDATES_FROM);
         // Device IDs are bigint in terminals and strings in the delivery journal.
         // Cast the terminal side so PostgreSQL can compare them and the journal index stays usable.
         $deviceIdType = in_array($query->getConnection()->getDriverName(), ['mysql', 'mariadb'], true)

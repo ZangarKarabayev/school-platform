@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\Student;
+use App\Models\StudentPhotoSync;
 use App\Models\Terminal;
 use App\Modules\Organizations\Models\School;
 use App\Services\Mqtt\MqttService;
@@ -93,6 +94,7 @@ class SyncFaceIdStudentsJob implements ShouldBeUnique, ShouldQueue
             ->where('school_id', $school->id)
             ->whereNotNull('classroom_id')
             ->whereNotNull('photo')
+            ->where('photo_updated_at', '>=', StudentPhotoSync::PHOTO_UPDATES_FROM)
             ->whereNotExists(function ($query) use ($terminalId): void {
                 $query->selectRaw('1')->from('student_photo_syncs')
                     ->whereColumn('student_photo_syncs.student_id', 'students.id')
