@@ -124,9 +124,9 @@ autorestart=true
 stopasgroup=true
 killasgroup=true
 user=www-data
-numprocs=1
+numprocs=3
 redirect_stderr=true
-stdout_logfile=/var/www/school-platform/backend/storage/logs/worker.log
+stdout_logfile=/var/www/school-platform/backend/storage/logs/worker_%(process_num)02d.log
 stopwaitsecs=3600
 EOF
 

@@ -8,11 +8,13 @@ use App\Models\Terminal;
 use App\Modules\Organizations\Models\School;
 use App\Services\Mqtt\MqttService;
 use Carbon\Carbon;
+use DateTimeInterface;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -29,6 +31,8 @@ class SyncFaceIdStudentsJob implements ShouldBeUnique, ShouldQueue
     public int $timeout = 60;
 
     public int $tries = 3;
+
+    public int $maxExceptions = 3;
 
     public const BATCH_SIZE = 10;
 
@@ -53,6 +57,25 @@ class SyncFaceIdStudentsJob implements ShouldBeUnique, ShouldQueue
         ]);
 
         return $this->afterStudentId > 0 ? $key.':after:'.$this->afterStudentId : $key;
+    }
+
+    public function retryUntil(): DateTimeInterface
+    {
+        // Waiting for another batch's terminal lock must not exhaust the attempt limit.
+        return now()->addHours(6);
+    }
+
+    public function middleware(): array
+    {
+        $terminalId = trim((string) ($this->forcedTerminalId ?: Terminal::query()
+            ->where('school_id', $this->schoolId)->value('device_id')));
+
+        return [
+            (new WithoutOverlapping('faceid-terminal:'.($terminalId ?: 'school-'.$this->schoolId)))
+                ->shared()
+                ->releaseAfter(15)
+                ->expireAfter(75),
+        ];
     }
 
     public function handle(MqttService $mqttService): void

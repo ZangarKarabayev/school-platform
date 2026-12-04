@@ -225,6 +225,53 @@ class StudentPhotoSyncTest extends TestCase
         Queue::assertPushed(SyncFaceIdStudentsJob::class, 1);
     }
 
+    public function test_terminal_lock_blocks_same_terminal_batches_but_allows_other_terminals(): void
+    {
+        $school = $this->school();
+        Terminal::create(['school_id' => $school->id, 'device_id' => 123]);
+        $initial = new SyncFaceIdStudentsJob($school->id, '123');
+        $blockedJobs = [
+            new SyncFaceIdStudentsJob($school->id, '123', 1200, 100),
+            new SyncFaceIdStudentsJob($school->id),
+            new SyncFaceIdStudentsJob($school->id + 1, '123'),
+        ];
+        $ranDifferentTerminal = false;
+        $initial->middleware()[0]->handle($initial, function () use ($school, $blockedJobs, &$ranDifferentTerminal): void {
+            foreach ($blockedJobs as $blocked) {
+                $queued = Mockery::mock(\Illuminate\Contracts\Queue\Job::class);
+                $queued->shouldReceive('release')->once()->with(15);
+                $blocked->setJob($queued);
+                $blocked->middleware()[0]->handle($blocked, fn () => $this->fail('Same-terminal batches must wait'));
+            }
+
+            $other = new SyncFaceIdStudentsJob($school->id, '456');
+            $other->middleware()[0]->handle($other, function () use (&$ranDifferentTerminal): void {
+                $ranDifferentTerminal = true;
+            });
+        });
+        $this->assertTrue($ranDifferentTerminal);
+
+        // Once the first batch finishes, its continuation can acquire the terminal lock.
+        $ranContinuation = false;
+        $continuation = new SyncFaceIdStudentsJob($school->id, '123', 1200, 100);
+        $continuation->middleware()[0]->handle($continuation, function () use (&$ranContinuation): void {
+            $ranContinuation = true;
+        });
+        $this->assertTrue($ranContinuation);
+
+        // Exceptions must release the terminal as well, so a retry can make progress.
+        try {
+            $initial->middleware()[0]->handle($initial, fn () => throw new \RuntimeException('Send failed'));
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('Send failed', $exception->getMessage());
+        }
+        $ranAfterFailure = false;
+        $initial->middleware()[0]->handle($initial, function () use (&$ranAfterFailure): void {
+            $ranAfterFailure = true;
+        });
+        $this->assertTrue($ranAfterFailure);
+    }
+
     public function test_job_checks_acceptance_for_the_target_terminal_and_current_photo(): void
     {
         config(['mqtt.server_ip' => '127.0.0.1']);
