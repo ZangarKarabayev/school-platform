@@ -16,6 +16,7 @@ use App\Services\Mqtt\TerminalPhoto;
 use App\Services\Students\StudentPhotoSyncService;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Mockery;
@@ -177,6 +178,51 @@ class StudentPhotoSyncTest extends TestCase
 
         $ids = StudentPhotoStatusResource::getEloquentQuery()->pluck('students.id')->all();
         $this->assertEqualsCanonicalizing([$boundary->id, $current->id], $ids);
+    }
+
+    public function test_job_sends_bounded_batches_and_continues_without_skipping_students_after_ack(): void
+    {
+        Queue::fake([SyncFaceIdStudentsJob::class]);
+        config(['mqtt.server_ip' => '127.0.0.1']);
+        $school = $this->school();
+        $classroom = AcademicClass::create(['grade' => 1, 'letter' => 'A']);
+        Storage::disk('public')->put('photos/batch.jpg', 'photo-content');
+        $ids = [];
+        for ($i = 0; $i < SyncFaceIdStudentsJob::BATCH_SIZE + 2; $i++) {
+            $ids[] = Student::create(['first_name' => 'Batch '.$i, 'photo' => 'photos/batch.jpg',
+                'school_id' => $school->id, 'classroom_id' => $classroom->id])->id;
+        }
+
+        $sentIds = [];
+        $tracker = app(StudentPhotoSyncService::class);
+        $mqtt = Mockery::mock(MqttService::class);
+        $mqtt->shouldReceive('configureHttpVerifySubscription')->once()->andReturn('config-id');
+        $mqtt->shouldReceive('configureSysTime')->once()->andReturn('time-id');
+        $mqtt->shouldReceive('sendEditPersonFromVendorSpec')->times(count($ids))
+            ->andReturnUsing(function (array $info, string $terminalId, Student $student) use (&$sentIds, $tracker): string {
+                $sentIds[] = $student->id;
+                $message = 'batch-'.$student->id;
+                $sync = $tracker->prepare($student, $terminalId, $message);
+                $tracker->sent($sync);
+                $tracker->acknowledge($terminalId, $this->ack($message));
+
+                return $message;
+            });
+
+        $initial = (new SyncFaceIdStudentsJob($school->id, '123'))->onConnection('database')->onQueue('photo-test');
+        $initial->handle($mqtt);
+        $this->assertSame(array_slice($ids, 0, SyncFaceIdStudentsJob::BATCH_SIZE), $sentIds);
+        $continuation = null;
+        Queue::assertPushed(SyncFaceIdStudentsJob::class, function ($job) use (&$continuation, $ids, $initial): bool {
+            $continuation = $job;
+
+            return $job->afterStudentId === $ids[SyncFaceIdStudentsJob::BATCH_SIZE - 1]
+                && $job->forcedTerminalId === '123' && $job->connection === 'database'
+                && $job->queue === 'photo-test' && $job->uniqueId() !== $initial->uniqueId();
+        });
+        $continuation->handle($mqtt);
+        $this->assertSame($ids, $sentIds);
+        Queue::assertPushed(SyncFaceIdStudentsJob::class, 1);
     }
 
     public function test_job_checks_acceptance_for_the_target_terminal_and_current_photo(): void

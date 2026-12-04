@@ -26,19 +26,33 @@ class SyncFaceIdStudentsJob implements ShouldBeUnique, ShouldQueue
 
     public int $uniqueFor = 3600;
 
+    public int $timeout = 60;
+
+    public int $tries = 3;
+
+    public const BATCH_SIZE = 10;
+
+    // Default initializer also supports jobs serialized before batching was introduced.
+    public int $afterStudentId = 0;
+
     public function __construct(
         public int $schoolId,
         public ?string $forcedTerminalId = null,
         public int $delayMs = 1200,
-    ) {}
+        int $afterStudentId = 0,
+    ) {
+        $this->afterStudentId = $afterStudentId;
+    }
 
     public function uniqueId(): string
     {
-        return implode(':', [
+        $key = implode(':', [
             'faceid-sync',
             $this->schoolId,
             $this->forcedTerminalId ?: 'auto',
         ]);
+
+        return $this->afterStudentId > 0 ? $key.':after:'.$this->afterStudentId : $key;
     }
 
     public function handle(MqttService $mqttService): void
@@ -85,13 +99,18 @@ class SyncFaceIdStudentsJob implements ShouldBeUnique, ShouldQueue
             return;
         }
 
-        $mqttService->configureHttpVerifySubscription($terminalId, (string) $serverIp);
-        $mqttService->configureSysTime($terminalId);
+        if ($this->afterStudentId === 0) {
+            $mqttService->configureHttpVerifySubscription($terminalId, (string) $serverIp);
+            $mqttService->configureSysTime($terminalId);
+        }
 
         $sentCount = 0;
+        $lastStudentId = null;
+        $batchStartedAt = microtime(true);
 
-        Student::query()
+        $students = Student::query()
             ->where('school_id', $school->id)
+            ->where('id', '>', $this->afterStudentId)
             ->whereNotNull('classroom_id')
             ->whereNotNull('photo')
             ->where('photo_updated_at', '>=', StudentPhotoSync::PHOTO_UPDATES_FROM)
@@ -104,95 +123,109 @@ class SyncFaceIdStudentsJob implements ShouldBeUnique, ShouldQueue
                     ->whereRaw('(student_photo_syncs.photo_updated_at = students.photo_updated_at OR (student_photo_syncs.photo_updated_at IS NULL AND students.photo_updated_at IS NULL))');
             })
             ->orderBy('id')
-            ->chunk(200, function ($students) use ($mqttService, $terminalId, $school, $delayMicros, &$sentCount): void {
-                foreach ($students as $student) {
-                    if (! $student->photo || ! Storage::disk('public')->exists($student->photo)) {
-                        Log::channel('faceid')->warning('FACEID SYNC PHOTO MISSING', [
-                            'school_id' => $school->id,
-                            'terminal_id' => $terminalId,
-                            'student_id' => $student->id,
-                            'photo' => $student->photo,
-                        ]);
+            ->limit(self::BATCH_SIZE)
+            ->get();
 
-                        continue;
-                    }
+        foreach ($students as $student) {
+            // Leave time for recording progress and queuing the continuation.
+            if ($lastStudentId !== null && microtime(true) - $batchStartedAt >= 20) {
+                break;
+            }
+            $lastStudentId = (int) $student->id;
+            if (! $student->photo || ! Storage::disk('public')->exists($student->photo)) {
+                Log::channel('faceid')->warning('FACEID SYNC PHOTO MISSING', [
+                    'school_id' => $school->id,
+                    'terminal_id' => $terminalId,
+                    'student_id' => $student->id,
+                    'photo' => $student->photo,
+                ]);
 
-                    $photoPath = Storage::disk('public')->path($student->photo);
-                    $picBase64 = base64_encode((string) file_get_contents($photoPath));
+                continue;
+            }
 
-                    $birthdayValue = $student->birth_date
-                        ? Carbon::parse($student->birth_date)->format('Y-m-d')
-                        : '1940-01-01';
+            $photoPath = Storage::disk('public')->path($student->photo);
+            $picBase64 = base64_encode((string) file_get_contents($photoPath));
 
-                    $info = [
-                        'personId' => '',
-                        'customId' => (string) $student->id,
-                        'name' => trim(implode(' ', array_filter([$student->last_name, $student->first_name]))),
-                        'nation' => 1,
-                        'gender' => ((string) $student->gender === 'female') ? 1 : 0,
-                        'birthday' => $birthdayValue,
-                        'address' => $school->bin ?? '',
-                        'idCard' => '',
-                        'tempCardType' => 0,
-                        'EffectNumber' => 3,
-                        'cardValidBegin' => '2040-10-10 10:00:00',
-                        'cardValidEnd' => '2040-10-10 16:00:00',
-                        'telnum1' => '3636',
-                        'PersonalPassword' => '321654',
-                        'isCheckSimilarity' => 1,
-                        'Native' => 'KZ',
-                        'cardType2' => 0,
-                        'cardNum2' => '',
-                        'notes' => (string) $student->id,
-                        'personType' => 0,
-                        'cardType' => 0,
-                        'dwidentity' => 0,
-                        'pic' => $picBase64,
-                    ];
+            $birthdayValue = $student->birth_date
+                ? Carbon::parse($student->birth_date)->format('Y-m-d')
+                : '1940-01-01';
 
-                    $requestTopic = "mqtt/face/{$terminalId}";
-                    $ackTopic = "{$requestTopic}/Ack";
-                    try {
-                        $messageId = $mqttService->sendEditPersonFromVendorSpec($info, $terminalId, $student);
-                    } catch (\RuntimeException $exception) {
-                        Log::channel('faceid')->error('FACEID SYNC STUDENT FAILED', [
-                            'school_id' => $school->id,
-                            'terminal_id' => $terminalId,
-                            'student_id' => $student->id,
-                            'error' => $exception->getMessage(),
-                        ]);
-                        if ($delayMicros > 0) {
-                            usleep($delayMicros);
-                        }
+            $info = [
+                'personId' => '',
+                'customId' => (string) $student->id,
+                'name' => trim(implode(' ', array_filter([$student->last_name, $student->first_name]))),
+                'nation' => 1,
+                'gender' => ((string) $student->gender === 'female') ? 1 : 0,
+                'birthday' => $birthdayValue,
+                'address' => $school->bin ?? '',
+                'idCard' => '',
+                'tempCardType' => 0,
+                'EffectNumber' => 3,
+                'cardValidBegin' => '2040-10-10 10:00:00',
+                'cardValidEnd' => '2040-10-10 16:00:00',
+                'telnum1' => '3636',
+                'PersonalPassword' => '321654',
+                'isCheckSimilarity' => 1,
+                'Native' => 'KZ',
+                'cardType2' => 0,
+                'cardNum2' => '',
+                'notes' => (string) $student->id,
+                'personType' => 0,
+                'cardType' => 0,
+                'dwidentity' => 0,
+                'pic' => $picBase64,
+            ];
 
-                        continue;
-                    }
-
-                    Log::channel('faceid')->info('FACEID SYNC STUDENT SENT', [
-                        'school_id' => $school->id,
-                        'terminal_id' => $terminalId,
-                        'topic' => $requestTopic,
-                        'ack_topic' => $ackTopic,
-                        'student_id' => $student->id,
-                        'iin' => $student->iin,
-                        'student_number' => $student->student_number,
-                        'custom_id' => $info['customId'],
-                        'message_id' => $messageId,
-                        'photo' => $student->photo,
-                    ]);
-
-                    $sentCount++;
-
-                    if ($delayMicros > 0) {
-                        usleep($delayMicros);
-                    }
+            $requestTopic = "mqtt/face/{$terminalId}";
+            $ackTopic = "{$requestTopic}/Ack";
+            try {
+                $messageId = $mqttService->sendEditPersonFromVendorSpec($info, $terminalId, $student);
+            } catch (\RuntimeException $exception) {
+                Log::channel('faceid')->error('FACEID SYNC STUDENT FAILED', [
+                    'school_id' => $school->id,
+                    'terminal_id' => $terminalId,
+                    'student_id' => $student->id,
+                    'error' => $exception->getMessage(),
+                ]);
+                if ($delayMicros > 0) {
+                    usleep($delayMicros);
                 }
-            });
+
+                continue;
+            }
+
+            Log::channel('faceid')->info('FACEID SYNC STUDENT SENT', [
+                'school_id' => $school->id,
+                'terminal_id' => $terminalId,
+                'topic' => $requestTopic,
+                'ack_topic' => $ackTopic,
+                'student_id' => $student->id,
+                'iin' => $student->iin,
+                'student_number' => $student->student_number,
+                'custom_id' => $info['customId'],
+                'message_id' => $messageId,
+                'photo' => $student->photo,
+            ]);
+
+            $sentCount++;
+
+            if ($delayMicros > 0) {
+                usleep($delayMicros);
+            }
+        }
+
+        if ($lastStudentId !== null && ($students->count() === self::BATCH_SIZE || $lastStudentId < (int) $students->last()->id)) {
+            self::dispatch($this->schoolId, $terminalId, $this->delayMs, $lastStudentId)
+                ->onConnection($this->connection)
+                ->onQueue($this->queue);
+        }
 
         Log::channel('faceid')->info('FACEID SYNC FINISHED', [
             'school_id' => $school->id,
             'terminal_id' => $terminalId,
             'sent_count' => $sentCount,
+            'after_student_id' => $this->afterStudentId,
+            'last_student_id' => $lastStudentId,
         ]);
     }
 }
