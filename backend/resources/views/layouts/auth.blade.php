@@ -120,6 +120,7 @@
         <main class="content">
             @include('partials.topbar-auth')
             @yield('content')
+            @include('partials.business-footer')
         </main>
     </div>
     @include('auth.partials.phone-mask-script')

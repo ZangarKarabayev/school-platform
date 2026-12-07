@@ -13,6 +13,8 @@ use App\Http\Controllers\StudentController;
 use App\Http\Controllers\StudentSchoolTransferController;
 use Illuminate\Support\Facades\Route;
 
+Route::view('/contacts', 'contacts')->name('contacts');
+
 Route::get('/account-pending', [WebAuthController::class, 'showPendingActivation'])->name('auth.pending');
 Route::get('/dashboard/export-orders-table/pdf/verify', [DashboardController::class, 'verifyOrdersTablePdf'])
     ->middleware('signed')

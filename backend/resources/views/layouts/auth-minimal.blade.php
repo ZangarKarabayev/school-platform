@@ -260,6 +260,9 @@
         @endif
     </div>
     @include('auth.partials.phone-mask-script')
+    <div style="max-width: 960px; margin: 0 auto; padding: 0 16px 24px;">
+        @include('partials.business-footer')
+    </div>
     @include('auth.partials.password-toggle-script')
 </body>
 
