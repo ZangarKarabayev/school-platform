@@ -7,6 +7,7 @@ use App\Services\Students\StudentPermanentDeletionService;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\EditAction;
 use Filament\Actions\ForceDeleteBulkAction;
+use Filament\Actions\RestoreAction;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -106,6 +107,7 @@ class StudentsTable
             ])
             ->recordActions([
                 EditAction::make(),
+                RestoreAction::make()->label('Восстановить'),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([

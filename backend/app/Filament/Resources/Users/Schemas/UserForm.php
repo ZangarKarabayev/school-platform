@@ -4,19 +4,18 @@ namespace App\Filament\Resources\Users\Schemas;
 
 use App\Modules\Access\Enums\RoleCode;
 use App\Modules\Access\Models\Role;
-use App\Modules\Organizations\Models\District;
-use App\Modules\Organizations\Models\Region;
-use App\Modules\Organizations\Models\School;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\ToggleButtons;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\ToggleButtons;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 
 class UserForm
 {
+    public const PASSWORD_REQUIREMENTS = 'Минимум 8 символов, хотя бы одна заглавная латинская буква (A–Z), одна строчная латинская буква (a–z) и один специальный символ (например: * @ # % ?).';
+
     private static ?array $roleIdsByCode = null;
 
     public static function configure(Schema $schema): Schema
@@ -43,6 +42,7 @@ class UserForm
                     ->maxLength(20)
                     ->unique(ignoreRecord: true),
                 TextInput::make('password')
+                    ->helperText(self::PASSWORD_REQUIREMENTS)
                     ->label('Пароль')
                     ->password()
                     ->revealable()
@@ -124,7 +124,7 @@ class UserForm
     }
 
     /**
-     * @param array<string, mixed> $data
+     * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
     public static function normalizeScopeAssignments(array $data): array
@@ -196,8 +196,8 @@ class UserForm
     }
 
     /**
-     * @param array<int|string>|null $selectedRoleIds
-     * @param array<int, string> $roleCodes
+     * @param  array<int|string>|null  $selectedRoleIds
+     * @param  array<int, string>  $roleCodes
      */
     private static function hasAnySelectedRole(?array $selectedRoleIds, array $roleCodes): bool
     {

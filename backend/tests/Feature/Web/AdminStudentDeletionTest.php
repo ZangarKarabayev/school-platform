@@ -40,6 +40,40 @@ class AdminStudentDeletionTest extends TestCase
         $this->assertDatabaseHas('students', ['id' => $other->id]);
     }
 
+    public function test_list_restores_only_deleted_students(): void
+    {
+        $active = Student::create(['first_name' => 'Active']);
+        $deleted = Student::create(['first_name' => 'Deleted']);
+        $deleted->delete();
+
+        Livewire::test(ListStudents::class)
+            ->assertTableActionHidden('restore', $active)
+            ->assertTableActionVisible('restore', $deleted)
+            ->callTableAction('restore', $deleted)
+            ->assertHasNoTableActionErrors()
+            ->assertTableActionHidden('restore', $deleted);
+
+        $this->assertNotNull(Student::find($deleted->id));
+    }
+
+    public function test_edit_restores_only_deleted_students(): void
+    {
+        $student = Student::create(['first_name' => 'Deleted']);
+
+        Livewire::test(EditStudent::class, ['record' => $student->id])
+            ->assertActionHidden('restore');
+
+        $student->delete();
+
+        Livewire::test(EditStudent::class, ['record' => $student->id])
+            ->assertActionVisible('restore')
+            ->callAction('restore')
+            ->assertHasNoActionErrors()
+            ->assertActionHidden('restore');
+
+        $this->assertNotNull(Student::find($student->id));
+    }
+
     public function test_edit_permanently_deletes_student_orders_and_events(): void
     {
         $student = Student::create(['first_name' => 'Deleted']);

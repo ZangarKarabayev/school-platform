@@ -11,6 +11,7 @@ use App\Services\Students\StudentPermanentDeletionService;
 use App\Services\Students\StudentTransferService;
 use Filament\Actions\Action;
 use Filament\Actions\ForceDeleteAction;
+use Filament\Actions\RestoreAction;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -26,6 +27,7 @@ class EditStudent extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            RestoreAction::make()->label('Восстановить'),
             Action::make('transferSchool')
                 ->label(__('school_transfers.action'))
                 ->icon('heroicon-o-arrow-right-circle')
