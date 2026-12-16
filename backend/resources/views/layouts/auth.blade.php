@@ -26,6 +26,10 @@
         * { box-sizing: border-box; }
         body {
             margin: 0;
+            height: 100vh;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
             font-family: "Segoe UI", Tahoma, sans-serif;
             background:
                 radial-gradient(circle at top left, rgba(40, 118, 221, 0.10), transparent 26%),
@@ -33,8 +37,9 @@
             color: var(--text);
         }
         a { color: inherit; text-decoration: none; }
-        .shell { min-height: 100vh; }
+        .shell { flex: 1; min-height: 0; overflow-y: auto; }
         .content { max-width: 1120px; margin: 0 auto; padding: 24px 22px 40px; }
+        .auth-footer { flex-shrink: 0; width: 100%; max-width: 1120px; margin: 0 auto; padding: 12px 22px 16px; }
         .topbar { display: flex; justify-content: flex-end; margin-bottom: 16px; }
         .lang-switcher { display: inline-flex; gap: 8px; padding: 6px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; box-shadow: var(--shadow); }
         .lang-switcher a { padding: 6px 10px; border-radius: 999px; color: var(--muted); font-size: 13px; font-weight: 700; }
@@ -120,9 +125,13 @@
         <main class="content">
             @include('partials.topbar-auth')
             @yield('content')
-            @include('partials.business-footer')
         </main>
     </div>
+    @unless(request()->routeIs('contacts'))
+        <div class="auth-footer">
+            @include('partials.business-footer')
+        </div>
+    @endunless
     @include('auth.partials.phone-mask-script')
     @include('auth.partials.password-toggle-script')
 </body>

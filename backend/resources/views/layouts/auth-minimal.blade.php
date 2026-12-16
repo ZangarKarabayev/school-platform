@@ -28,6 +28,10 @@
 
         body {
             margin: 0;
+            height: 100vh;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
             font-family: "Segoe UI", Tahoma, sans-serif;
             background:
                 radial-gradient(circle at top left, rgba(40, 118, 221, 0.10), transparent 26%),
@@ -41,10 +45,21 @@
         }
 
         .wrap {
-            min-height: 100vh;
+            flex: 1;
+            min-height: 0;
+            overflow-y: auto;
             display: grid;
             place-items: center;
+            place-items: safe center;
             padding: 24px;
+        }
+
+        .auth-footer {
+            flex-shrink: 0;
+            width: 100%;
+            max-width: 960px;
+            margin: 0 auto;
+            padding: 12px 16px 16px;
         }
 
         .card {
@@ -260,7 +275,7 @@
         @endif
     </div>
     @include('auth.partials.phone-mask-script')
-    <div style="max-width: 960px; margin: 0 auto; padding: 0 16px 24px;">
+    <div class="auth-footer">
         @include('partials.business-footer')
     </div>
     @include('auth.partials.password-toggle-script')
