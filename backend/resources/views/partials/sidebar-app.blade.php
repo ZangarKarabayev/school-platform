@@ -119,7 +119,7 @@
                 'icon' =>
                     '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 19h4M8 15h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
                 'active' => request()->routeIs('devices.*'),
-                'allowed_roles' => ['support_admin', 'super_admin'],
+                'allowed_roles' => ['teacher', 'director', 'support_admin', 'super_admin'],
             ],
             [
                 'key' => 'support',

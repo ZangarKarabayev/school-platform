@@ -39,7 +39,7 @@
                                     <td style="padding:14px 16px;color:#1d3151;">{{ $terminal->mac_addr ?? '—' }}</td>
                                     <td style="padding:14px 16px;color:#1d3151;">{{ $terminal->time?->format('d.m.Y H:i:s') ?? '—' }}</td>
                                     <td style="padding:14px 16px;">
-                                        <span style="display:inline-flex;align-items:center;gap:8px;padding:6px 10px;border-radius:999px;background:{{ $isOnline ? __('ui.devices_page.online') : __('ui.devices_page.offline') }};color:{{ $isOnline ? '#167c3b' : '#c2414c' }};font-weight:700;font-size:13px;">
+                                        <span style="display:inline-flex;align-items:center;gap:8px;padding:6px 10px;border-radius:999px;background:{{ $isOnline ? '#e8f7ee' : '#fcecee' }};color:{{ $isOnline ? '#167c3b' : '#c2414c' }};font-weight:700;font-size:13px;">
                                             <span style="width:8px;height:8px;border-radius:50%;background:currentColor;"></span>
                                             {{ $isOnline ? __('ui.devices_page.online') : __('ui.devices_page.offline') }}
                                         </span>
