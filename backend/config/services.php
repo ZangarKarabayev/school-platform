@@ -60,4 +60,8 @@ return [
         'password' => env('VOUCHER_API_PASSWORD'),
     ],
 
+    'whatsapp' => [
+        'verify_token' => env('WHATSAPP_VERIFY_TOKEN'),
+    ],
+
 ];
