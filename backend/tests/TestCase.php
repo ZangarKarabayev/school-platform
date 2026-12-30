@@ -12,6 +12,9 @@ abstract class TestCase extends BaseTestCase
     {
         parent::setUp();
 
+        // OTP tests must never use a real WhatsApp token from the local .env.
+        config(['services.whatsapp.access_token' => null]);
+
         $this->app->bind(EdsSignatureVerifier::class, FakeEdsSignatureVerifier::class);
     }
 }

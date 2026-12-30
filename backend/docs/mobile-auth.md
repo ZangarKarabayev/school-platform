@@ -24,7 +24,7 @@ The specification covers all 10 routes in `routes/api/mobile.php`; registration 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | POST | `/phone/login` | Existing active account: phone and password |
-| POST | `/phone/request-otp` | Request development OTP |
+| POST | `/phone/request-otp` | Send a login code via WhatsApp |
 | POST | `/phone/verify-otp` | Verify OTP and obtain a token |
 | GET | `/me` | Current profile, roles, permissions and scopes |
 | POST | `/logout` | Revoke current device token |
@@ -67,11 +67,37 @@ Inactive accounts cannot log in. Existing tokens stop working while an account i
 
 ## OTP status
 
-SMS delivery is not connected. Requesting OTP outside local/testing environments returns
-503 and does not create a code. Do not enable a production OTP flow until a real SMS provider is integrated.
+Send `{"phone":"+77016667788"}` to `/phone/request-otp`.
+The backend sends an authentication template through the Meta WhatsApp Cloud API.
+The recipient is the supplied normalized phone, including a parent's phone; no recipient is hardcoded.
+The 202 response contains `status: pending_otp`, `phone`, `purpose`, and `expires_at`.
+It means Meta accepted the message, not that WhatsApp confirmed delivery.
+No `debug_code` is returned when WhatsApp is configured, including in local/testing.
 
-In local/testing, send `{"phone":"+77016667788"}` to `/phone/request-otp`.
-The 202 response contains `status: pending_otp`, `phone`, `purpose`, `expires_at`, and `debug_code`.
+Configure the backend environment (never include the access token in mobile requests):
+
+```dotenv
+WHATSAPP_API_VERSION=v25.0
+WHATSAPP_PHONE_NUMBER_ID=1413672575172877
+WHATSAPP_ACCESS_TOKEN=<server-side Meta access token>
+WHATSAPP_TEMPLATE_NAME=otp_verification
+WHATSAPP_TEMPLATE_LANGUAGE=ru
+```
+
+The template must be approved in Meta as an authentication template in Russian,
+with the code in the body and the copy-code button at index 0. The same code is
+sent in both parameters, following the [Meta copy-code template API](https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/authentication-templates/copy-code-button-authentication-templates).
+Use a token authorized to send WhatsApp messages for this phone-number ID.
+After changing production environment values, rebuild configuration with `php artisan config:cache`.
+`WHATSAPP_VERIFY_TOKEN` is only for webhook verification; it is not the API access token.
+
+Missing configuration outside local/testing, Meta rejection, an invalid response,
+or a connection timeout returns 503. Failed sends do not save a new code or replace
+the previous one. Requests are synchronous with a 15-second HTTP timeout and no automatic retry.
+The existing webhook only acknowledges events; it does not track delivery status.
+
+Without complete WhatsApp configuration, local/testing retains the development
+flow and includes `debug_code` in the 202 response without sending any message.
 Send the phone and six-digit `code` to `/phone/verify-otp`; optional `device_name` is accepted.
 Only `purpose: login` is supported. Codes expire after five minutes by default and can be used once.
 Requesting a new code invalidates the previous one. A new phone creates a profile with no roles
@@ -91,7 +117,7 @@ token lifetime is configured with `PHONE_AUTH_TOKEN_TTL_MINUTES` (default 43200 
 - 403: inactive account during OTP verification.
 - 422: invalid input, incorrect credentials or invalid/expired/used OTP.
 - 429: authentication limit reached; respect `Retry-After`.
-- 503: SMS delivery unavailable.
+- 503: WhatsApp configuration is missing or the send request failed.
 
 Phone login, OTP request and OTP verification share limits of 5 requests per minute per normalized
 phone and 30 per minute per IP. Use a shared cache store for multi-instance deployments.

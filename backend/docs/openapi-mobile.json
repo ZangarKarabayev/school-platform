@@ -3,7 +3,7 @@
   "info": {
     "title": "School Platform Mobile API",
     "version": "1.1.0",
-    "description": "Current implemented mobile routes. Send Accept: application/json. Separate mobile registration, password recovery and refresh tokens are not implemented. OTP delivery is development-only until an SMS provider is connected. Every non-204 documented response includes a JSON schema and example. Examples use synthetic data; translated labels/messages and timestamps vary. 204 responses have no body. Error schemas describe production responses with APP_DEBUG disabled."
+    "description": "Current implemented mobile routes. Send Accept: application/json. Separate mobile registration, password recovery and refresh tokens are not implemented. OTP is sent via a configured WhatsApp authentication template; local/testing without provider configuration retains debug codes. Every non-204 documented response includes a JSON schema and example. Examples use synthetic data; translated labels/messages and timestamps vary. 204 responses have no body. Error schemas describe production responses with APP_DEBUG disabled."
   },
   "servers": [
     {
@@ -172,7 +172,7 @@
           "Authentication"
         ],
         "operationId": "requestPhoneOtp",
-        "summary": "Request a development OTP",
+        "summary": "Send a login code via WhatsApp",
         "security": [],
         "responses": {
           "202": {
@@ -189,8 +189,7 @@
                       "phone": "+77010000001",
                       "purpose": "login",
                       "status": "pending_otp",
-                      "expires_at": "2026-10-22T12:05:00+05:00",
-                      "debug_code": "123456"
+                      "expires_at": "2026-10-22T12:05:00+05:00"
                     }
                   }
                 }
@@ -258,7 +257,7 @@
             }
           }
         },
-        "description": "SMS provider is not connected. Available only in local/testing; other environments return 503 without creating a code. Default validity: 5 minutes. Requesting another code replaces the previous code."
+        "description": "Sends the configured WhatsApp authentication template to the normalized phone. 202 means Meta accepted the message, not confirmed delivery. Missing production configuration or a failed send returns 503 without saving a new code; any previous code is preserved. Default validity: 5 minutes. A successful resend replaces the previous code. No debug_code is returned with WhatsApp configured. Local/testing without complete WhatsApp configuration returns debug_code without sending a message."
       }
     },
     "/auth/phone/verify-otp": {
@@ -6263,7 +6262,7 @@
         ],
         "operationId": "checkParentPhoneBeforeOtp",
         "summary": "Check parent phone before requesting OTP (no authentication)",
-        "description": "Accepts +7 or 8 with optional spaces, parentheses and hyphens; normalizes to +7XXXXXXXXXX. Maximum 10 requests per minute per IP, including invalid requests. Does not send SMS, create accounts or tokens, or link children. Response uses Cache-Control: no-store. After found=true, use auth/phone/request-otp then auth/phone/verify-otp and the protected parents/check-phone to obtain parent_id. Real SMS delivery is not configured.",
+        "description": "Accepts +7 or 8 with optional spaces, parentheses and hyphens; normalizes to +7XXXXXXXXXX. Maximum 10 requests per minute per IP, including invalid requests. Does not send messages, create accounts or tokens, or link children. Response uses Cache-Control: no-store. After found=true, use auth/phone/request-otp to send a WhatsApp code, then auth/phone/verify-otp and the protected parents/check-phone to obtain parent_id.",
         "security": [],
         "requestBody": {
           "required": true,
@@ -6868,7 +6867,7 @@
           },
           "debug_code": {
             "type": "string",
-            "description": "Available only in local/testing environments.",
+            "description": "Present only in local/testing without complete WhatsApp configuration. Omitted when sending via WhatsApp.",
             "nullable": true
           }
         },
@@ -6876,8 +6875,7 @@
           "phone",
           "purpose",
           "status",
-          "expires_at",
-          "debug_code"
+          "expires_at"
         ]
       },
       "AuthResponse": {
@@ -9316,14 +9314,14 @@
         }
       },
       "Unavailable": {
-        "description": "SMS delivery is not configured (OTP request outside local/testing).",
+        "description": "WhatsApp configuration is missing outside local/testing, or Meta rejected the send request, returned an invalid response, or could not be reached. No new code is saved.",
         "content": {
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/Error"
             },
             "example": {
-              "message": "SMS delivery is not configured."
+              "message": "WhatsApp delivery is temporarily unavailable."
             }
           }
         }

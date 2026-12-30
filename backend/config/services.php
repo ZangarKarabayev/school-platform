@@ -62,6 +62,11 @@ return [
 
     'whatsapp' => [
         'verify_token' => env('WHATSAPP_VERIFY_TOKEN'),
+        'api_version' => env('WHATSAPP_API_VERSION', 'v25.0'),
+        'phone_number_id' => env('WHATSAPP_PHONE_NUMBER_ID'),
+        'access_token' => env('WHATSAPP_ACCESS_TOKEN'),
+        'template_name' => env('WHATSAPP_TEMPLATE_NAME', 'otp_verification'),
+        'template_language' => env('WHATSAPP_TEMPLATE_LANGUAGE', 'ru'),
     ],
 
 ];

@@ -10,7 +10,8 @@ mobile OTP flow, not the staff web registration form.
 
 Deploy: run `php artisan migrate --force`. Migration
 `2026_12_03_120000_add_parent_role` creates the role and assigns it to accounts
-already referenced by `parents.user_id`. SMS delivery still requires a provider.
+already referenced by `parents.user_id`. WhatsApp OTP delivery requires the
+server-side configuration described in [mobile-auth.md](mobile-auth.md#otp-status).
 
 All protected endpoints below require `Authorization: Bearer <token>` and `Accept: application/json`.
 Sign in and verify the account phone through the existing phone OTP flow first.
@@ -62,4 +63,6 @@ Flow: phone-exists -> auth/phone/request-otp -> auth/phone/verify-otp -> token -
 parents/check-phone (obtain parent_id) -> parents/check-student-iin ->
 parents/link-student -> parents/me.
 The protected check-phone endpoint and its response remain unchanged.
-Real SMS delivery still needs a provider; local/testing returns debug_code.
+`auth/phone/request-otp` sends a WhatsApp authentication template to the parent's
+phone. With WhatsApp configured, the response does not expose the code. Only
+local/testing without complete provider configuration returns `debug_code`.
